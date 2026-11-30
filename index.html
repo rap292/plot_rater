@@ -615,8 +615,8 @@ function columnProblems(d){
 function viewImport(bot){
   const d=S.draft;
   const fileInput=(label,cls)=>h('label',{class:'btn filebtn '+(cls||'')},label,
-    h('input',{type:'file',id:'f-file',accept:'.xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv',
-      onchange:e=>{ const f=e.target.files[0]; if(f) onFile(f); }}));
+    h('input',{type:'file',id:'f-file',
+      onchange:e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; if(!/\.(xlsx|xlsm|xls|csv)$/i.test(f.name)) return toast('That isn\u2019t an Excel or CSV file. Pick a .xlsx, .xls or .csv file.'); onFile(f); }}));
   if(!d){
     return [h('div',{class:'hero'},
       h('h1',null,'Import a trial'),

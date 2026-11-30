@@ -545,7 +545,7 @@ function render(){
 /* ---------- home ---------- */
 function viewHome(){
   const out=[h('div',{class:'row'},h('h1',{class:'grow'},'Trials'),
-    h('button',{class:'primary',hidden:!canManage(),onclick:()=>{S.draft=null;go('import');}},'+ New trial'))];
+    h('button',{onclick:()=>go('connect')},'⚙ Settings'),h('button',{class:'primary',hidden:!canManage(),onclick:()=>{S.draft=null;go('import');}},'+ New trial'))];
   if(S.noIdb) out.push(h('div',{class:'err'},'This browser isn\u2019t letting the app store data on the phone (private browsing?). Ratings will only upload while you have signal.'));
   if(CFG&&SY.state==='error') out.push(h('div',{class:'err'},SY.err,' ',h('button',{class:'small',onclick:()=>go('connect')},'Settings')));
   if(!S.trials.length&&CFG&&!SY.last&&navigator.onLine){ out.push(h('p',{class:'muted'},'Loading trials from GitHub\u2026')); return out; }

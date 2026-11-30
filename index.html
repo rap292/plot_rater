@@ -199,6 +199,7 @@ button.icon{min-height:44px;padding:0;font-size:22px;color:var(--muted)}
 
 .hrow{display:grid;grid-template-columns:minmax(0,1fr) 120px 30px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .hrow:last-child{border-bottom:none}
+.chip.addchip{border-style:dashed;color:var(--accent);font-weight:700}
 .banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 16px;border-radius:14px;background:var(--accent-soft);border:1.5px solid var(--accent)}
 .banner b{color:var(--accent)}
 .qrbox{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
@@ -740,7 +741,7 @@ function varsFields(d){
     h('div',{class:'panel'},
       h('b',null,'Add a variable'),
       h('span',{class:'flabel'},'Plant'),
-      h('div',{class:'chips'},plants.map(([c,l])=>h('button',{class:'chip','aria-pressed':String(vb.plant===c),onclick:()=>{vb.plant=c;render();}},l.replace(' (crop)','')))),
+      h('div',{class:'chips'},plants.map(([c,l])=>h('button',{class:'chip','aria-pressed':String(vb.plant===c),onclick:()=>{vb.plant=c;render();}},l.replace(' (crop)',''))),addPlantChip('vb-plant',d,c=>{vb.plant=c;render();})),
       h('span',{class:'flabel'},'Measurement'),
       seg('vb-meas',vb.meas,MEAS.map(([c,l])=>[c,l.replace('Visual control rating','Control').replace('Crop injury','Injury').replace('Ground cover (visual)','Ground cover')]),v=>{vb.meas=v;render();}),
       h('details',{class:'more',open:!!(vb.pos||vb.basis!=='plot'||d.openArea),ontoggle:e=>{d.openArea=e.target.open;}},h('summary',null,'Sample area (optional)'),
@@ -1225,19 +1226,39 @@ function normPlan(pl){
   if(pl.heights&&!pl.heights.plants) pl.heights={plants:pl.heights.plant?[pl.heights.plant]:['lentil'],n:pl.heights.n||5};
   return pl;
 }
+const BP={t:null};
 function basisPicker(id,cur,opts,onpick,custom){
   const known=opts.some(o=>o[0]===cur);
   return h('div',{class:'sec',style:'gap:8px'},
     h('div',{class:'chips'},opts.map(([c,l])=>h('button',{class:'chip','aria-pressed':String(cur===c),onclick:()=>onpick(c)},l)),
       !known&&cur?h('button',{class:'chip','aria-pressed':'true'},cur):null),
     h('div',{class:'row'},h('input',{type:'text',id,placeholder:custom,autocapitalize:'none',style:'flex:1;min-width:120px;max-width:220px'}),
-      h('button',{class:'small',onclick:()=>{ const v=(document.getElementById(id).value||'').trim().toLowerCase(); if(!/^[a-z0-9]+$/.test(v)) return toast('Use lowercase letters and digits only, as in the column key.'); onpick(v); }},'Use custom basis')));
+      h('button',{class:'small',onclick:()=>{ const v=addCodeTo(BP.t||{},'basis',document.getElementById(id).value); if(v) onpick(v); }},'Use custom basis')));
+}
+function saveTrialCodes(t){ queuePatch('trials/'+S.tid,{codes:t.codes}); }
+function addCodeTo(t,kind,raw){
+  const c=String(raw||'').trim().toLowerCase();
+  if(!/^[a-z0-9]+$/.test(c)){ toast('Use lowercase letters and digits only, as in the column key.'); return null; }
+  t.codes=t.codes||{plant:[],basis:[]}; t.codes[kind]=t.codes[kind]||[];
+  const base=kind==='plant'?PLANTS:[...BASIS,...ROWLEN,...QUADS];
+  if(!base.some(b=>b[0]===c)&&!t.codes[kind].includes(c)){ t.codes[kind].push(c); if(t.id&&S.view==='collect') saveTrialCodes(t); toast(`Added ${c} to this trial’s codes.`); }
+  return c;
+}
+function addPlantChip(id,t,onadd){
+  if(S.addPlant!==id) return h('button',{class:'chip addchip',onclick:()=>{ S.addPlant=id; render(); setTimeout(()=>{ const e=document.getElementById(id+'-new'); if(e) e.focus(); },50); }},'+ Add plant');
+  const go2=()=>{ const c=addCodeTo(t,'plant',document.getElementById(id+'-new').value); if(!c) return; S.addPlant=null; onadd(c); };
+  return h('div',{class:'row',style:'flex:1 1 100%'},
+    h('input',{type:'text',id:id+'-new',placeholder:'Plant code, e.g. cleavers',autocapitalize:'none',style:'flex:1;min-width:140px;max-width:260px',onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); go2(); } }}),
+    h('button',{class:'small primary',onclick:go2},'Add'),
+    h('button',{class:'small ghost',onclick:()=>{S.addPlant=null;render();}},'Cancel'));
 }
 function plantPicker(id,t,sel,onchange){
   return h('div',{class:'chips',id},plantOpts(t).map(([c,l])=>{ const on=sel.includes(c);
-    return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>onchange(on?sel.filter(x=>x!==c):plantOpts(t).map(x=>x[0]).filter(x=>x===c||sel.includes(x)))},l); }));
+    return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>onchange(on?sel.filter(x=>x!==c):plantOpts(t).map(x=>x[0]).filter(x=>x===c||sel.includes(x)))},l); }),
+    addPlantChip(id,t,c=>{ onchange(sel.includes(c)?sel:[...sel,c]); }));
 }
 function measureEditor(pl,k,t,pre){
+  BP.t=t;
   if(k==='crop') return h('div',{class:'sec',style:'gap:8px'},
     h('span',{class:'flabel'},'Plants counted in each row'),plantPicker(pre+'-rp',t,pl.crop.plants,v=>{pl.crop.plants=v;render();}),
     h('span',{class:'flabel'},'Rows per plot'),seg(pre+'-rows',pl.crop.rows,[[1,'1'],[2,'2'],[3,'3'],[4,'4']],v=>{pl.crop.rows=v;render();}),
@@ -1651,6 +1672,7 @@ async function downloadPhotos(s){
 
 /* ---------- GitHub version: data collection on GitHub storage ---------- */
 function watchEntries(){}
+function saveTrialCodes(t){ queuePatch(trialPath(S.tid),{codes:t.codes}); }
 function stopEntries(){}
 function entriesOf(sid){ return JSON.parse(JSON.stringify(S.entries[sid]||{})); }
 function createCountSession(){

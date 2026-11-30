@@ -1,0 +1,1436 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Plot Rater</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Atkinson+Hyperlegible+Mono:wght@400;600;700&display=swap">
+<style>
+/* Layout: one narrow column built for a phone held in one hand in the field; sticky top bar, sticky bottom nav while rating. */
+:root{
+  --bg:#F2F4EE; --surface:#FFFFFF; --surface-2:#E7EBE2; --ink:#131A15; --muted:#55635A; --line:#CFD6CA;
+  --accent:#2C663A; --accent-ink:#FFFFFF; --accent-soft:#DAEADB;
+  --flag:#9A6512; --flag-soft:#F5E6C6; --danger:#A8251D; --danger-soft:#F6DCD9;
+  --f-ui:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-data:"Atkinson Hyperlegible Mono","Atkinson Hyperlegible",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E1310; --surface:#161D18; --surface-2:#1F2822; --ink:#E5ECE5; --muted:#9AA99E; --line:#2D3830;
+  --accent:#7BC68A; --accent-ink:#0E1310; --accent-soft:#1D3323;
+  --flag:#E3B45A; --flag-soft:#3A2E15; --danger:#F09089; --danger-soft:#3A1D1B; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E1310; --surface:#161D18; --surface-2:#1F2822; --ink:#E5ECE5; --muted:#9AA99E; --line:#2D3830;
+  --accent:#7BC68A; --accent-ink:#0E1310; --accent-soft:#1D3323;
+  --flag:#E3B45A; --flag-soft:#3A2E15; --danger:#F09089; --danger-soft:#3A1D1B; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-ui);font-size:16px;line-height:1.45}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.top-in,.wrap{max-width:720px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top-in{display:flex;align-items:center;gap:10px;min-height:56px}
+.brand{font-weight:700;letter-spacing:.01em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand small{display:block;font-weight:400;font-size:12px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.wrap{padding-block:18px 120px;display:flex;flex-direction:column;gap:18px}
+h1{font-size:24px;line-height:1.2;margin:0;text-wrap:balance}
+h2{font-size:13px;margin:0;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+p{margin:0}
+.muted{color:var(--muted)}
+.mono{font-family:var(--f-data);font-variant-numeric:tabular-nums}
+.sec{display:flex;flex-direction:column;gap:10px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grow{flex:1;min-width:0}
+button,.btn{font:inherit;font-weight:700;min-height:48px;padding:0 16px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,label.btn:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.ghost{background:transparent;border-color:transparent}
+.danger{color:var(--danger);border-color:var(--danger)}
+.danger.armed{background:var(--danger);color:var(--surface)}
+.small{min-height:38px;padding:0 12px;font-size:14px}
+.block{width:100%}
+label.fld{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:700;color:var(--muted)}
+input[type=text],input[type=date],input[type=number],select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;min-height:46px;padding:8px 10px;width:100%}
+textarea{min-height:72px;resize:vertical}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:40px;padding:0 12px;border-radius:999px;font-weight:400;font-size:15px;border:1px solid var(--line);background:var(--surface)}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.seg button{min-height:52px;font-weight:700;padding:4px 8px;flex-direction:column;gap:0;line-height:1.2}
+.seg button small{font-weight:400;font-size:12px;color:inherit;opacity:.8}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.card{text-align:left;align-items:stretch;flex-direction:column;justify-content:flex-start;padding:14px;gap:4px;font-weight:400;width:100%}
+.card b{font-size:17px}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--surface-2);color:var(--ink);font-family:var(--f-data);font-variant-numeric:tabular-nums}
+.tag.acc{background:var(--accent-soft)}
+.tag.flag{background:var(--flag-soft);color:var(--flag)}
+.note{background:var(--flag-soft);color:var(--ink);border-radius:8px;padding:10px 12px;font-size:14px}
+.err{background:var(--danger-soft);color:var(--ink);border-radius:8px;padding:10px 12px;font-size:14px}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;font-size:13px;font-family:var(--f-data);white-space:nowrap}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{background:var(--surface-2);font-family:var(--f-ui);font-weight:700}
+.checks{display:flex;flex-direction:column;gap:2px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:400;color:var(--ink);font-size:15px}
+.check input{width:22px;height:22px;accent-color:var(--accent)}
+.status{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.status.saving{color:var(--flag)}
+.status.error{background:var(--danger-soft);color:var(--danger)}
+.progress{height:6px;background:var(--surface-2);border-radius:999px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--accent)}
+/* rating screen */
+.plothead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.plotno{font-family:var(--f-data);font-weight:700;font-size:52px;line-height:1;letter-spacing:-.02em}
+.plotno small{display:block;font-family:var(--f-ui);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px}
+.trt{display:flex;flex-direction:column;gap:4px;font-size:15px}
+.trt span{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;display:block}
+.var{display:flex;flex-direction:column;gap:10px}
+.varhead{display:flex;align-items:center;gap:10px}
+.varhead .grow{font-weight:700}
+.val{font-family:var(--f-data);font-weight:700;font-size:28px;min-width:3.2ch;text-align:right}
+.val.empty{color:var(--muted);font-size:20px}
+.exact{width:88px!important;min-height:42px!important;text-align:center;font-family:var(--f-data)}
+.scales{display:flex;flex-direction:column;gap:10px}
+.grp{display:flex;flex-direction:column;gap:4px}
+.grp>span{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);display:flex;gap:6px;align-items:center}
+.grp>span::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--tone,var(--surface-2))}
+.grp.t-bad{--tone:var(--danger)} .grp.t-mid{--tone:var(--flag)} .grp.t-good{--tone:var(--accent)} .grp.t-ok{--tone:var(--muted)}
+.scale{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px}
+.cat{font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--surface-2);white-space:nowrap}
+.cat.t-bad{background:var(--danger-soft);color:var(--danger)} .cat.t-mid{background:var(--flag-soft);color:var(--flag)} .cat.t-good{background:var(--accent-soft);color:var(--accent)}
+.scale button{min-height:46px;padding:0;font-family:var(--f-data);font-size:16px;font-weight:700}
+.scale button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.thumb{position:relative;width:88px;height:88px;border-radius:8px;overflow:hidden;background:var(--surface-2);border:1px solid var(--line)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb button{position:absolute;top:4px;right:4px;min-height:28px;width:28px;padding:0;border-radius:999px;font-size:16px;background:var(--surface)}
+.filebtn{position:relative;overflow:hidden}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.bottom{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+.bottom .top-in{min-height:72px;gap:8px}
+.bottom button{flex:1}
+.jumpgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px}
+.jumpgrid button{min-height:44px;padding:0;font-family:var(--f-data);font-size:15px}
+.jumpgrid .done{background:var(--accent-soft);border-color:var(--accent)}
+.jumpgrid .part{background:var(--flag-soft);border-color:var(--flag)}
+.jumpgrid .cur{outline:3px solid var(--ink);outline-offset:-3px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:20;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;max-width:min(92vw,520px)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid var(--line)}
+@media (max-width:380px){.plotno{font-size:44px}.scale button{font-size:14px}}
+/* calmer layout: one question per screen */
+h1{font-size:26px;letter-spacing:-.01em}
+h1.q{font-size:22px}
+.hero{display:flex;flex-direction:column;gap:14px;padding-block:24px}
+.big{min-height:60px;font-size:18px}
+.flabel{font-size:14px;font-weight:700;color:var(--muted)}
+.wiz-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dots{display:flex;gap:6px;align-items:center}
+.dots i{display:block;width:8px;height:8px;border-radius:99px;background:var(--line)}
+.dots i.past{background:var(--accent)}
+.dots i.on{background:var(--accent);width:22px}
+.choice{width:100%;min-height:72px;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;gap:2px;padding:12px 16px;font-size:17px;border-radius:14px;border-width:1.5px}
+.choice small{font-weight:400;color:var(--muted);font-size:14px}
+.choice[aria-pressed="true"]{border:2px solid var(--accent);background:var(--accent-soft)}
+.choice[aria-pressed="true"] span::after{content:"  \2713";color:var(--accent)}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.kv:last-child{border-bottom:none}
+.kv span{color:var(--muted)}
+.kv b{text-align:right;word-break:break-word}
+details.more{border:1px solid var(--line);border-radius:var(--r);padding:0 14px;background:var(--surface)}
+details.more[open]{padding-bottom:14px}
+details.more summary{cursor:pointer;font-weight:700;min-height:50px;display:flex;align-items:center;gap:8px;list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::after{content:"\25BE";margin-left:8px;color:var(--muted)}
+details.more[open] summary::after{content:"\25B4"}
+.approw{display:grid;grid-template-columns:minmax(0,1fr) 150px 44px;gap:8px;align-items:center}
+@media (max-width:400px){.approw{grid-template-columns:minmax(0,1fr) 132px 40px}}
+button.icon{min-height:44px;padding:0;font-size:22px;color:var(--muted)}
+.varrow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:4px 4px 4px 14px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);font-weight:700}
+.pathline{font-size:15px;color:var(--muted)}
+.bigcount{font-family:var(--f-data);font-size:30px;font-weight:700;margin:0}
+.sumrow{all:unset;box-sizing:border-box;display:grid;grid-template-columns:80px minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--line);cursor:pointer;width:100%}
+.sumrow:last-child{border-bottom:none}
+.sumrow span{color:var(--muted);font-size:14px}
+.sumrow b{word-break:break-word}
+.sumrow i{font-style:normal;color:var(--accent);font-size:14px;font-weight:700}
+.sumrow:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.trtbtn{align-self:flex-start;min-height:40px;padding:0 14px;border-radius:999px;border:none;background:var(--surface-2);font-weight:700;font-size:15px}
+.trtbtn:disabled{opacity:1}
+.steps{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.stp{min-height:54px;padding:6px 10px;border-radius:10px;background:var(--surface);border:1.5px solid var(--line);flex-direction:column;align-items:flex-start;justify-content:center;gap:0;font-weight:400;text-align:left}
+.stp span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.stp b{font-family:var(--f-data);font-size:17px}
+.stp.done b{color:var(--accent)}
+.stp.cur{border-color:var(--ink);border-width:2px}
+.vgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.vbtn{min-height:60px;padding:0;font-family:var(--f-data);font-size:21px;font-weight:700;border-radius:12px;border:2px solid transparent}
+.vbtn.t-good{background:var(--accent-soft);color:var(--accent)}
+.vbtn.t-ok{background:var(--surface-2);color:var(--ink)}
+.vbtn.t-mid{background:var(--flag-soft);color:var(--flag)}
+.vbtn.t-bad{background:var(--danger-soft);color:var(--danger)}
+.vbtn[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--surface)}
+.vbtn.other{font-family:var(--f-ui);font-size:16px;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+.camera{min-height:96px;font-size:21px;border-radius:16px}
+.bottom button[aria-pressed="true"]{background:var(--surface-2)}
+@media (max-width:380px){.vbtn{min-height:54px;font-size:18px}}
+
+.counter{display:grid;grid-template-columns:minmax(0,1fr) 64px 88px 64px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.counter:last-of-type{border-bottom:none}
+.clab{font-weight:700;font-size:17px}
+.cbtn{min-height:60px;padding:0;font-size:28px;border-radius:12px;background:var(--surface-2)}
+.cbtn.plus{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.cval{min-height:60px!important;text-align:center;font-family:var(--f-data);font-size:24px!important;font-weight:700;padding:4px!important}
+.avgline{font-family:var(--f-data);font-size:18px;font-weight:700;color:var(--muted)}
+@media (max-width:380px){.counter{grid-template-columns:minmax(0,1fr) 54px 72px 54px}}
+
+.hrow{display:grid;grid-template-columns:minmax(0,1fr) 120px 30px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.hrow:last-child{border-bottom:none}
+.banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 16px;border-radius:14px;background:var(--accent-soft);border:1.5px solid var(--accent)}
+.banner b{color:var(--accent)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<header class="top"><div class="top-in" id="topbar"></div></header>
+<main><div class="wrap" id="view"></div></main>
+<div id="bottombar"></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+"use strict";
+/* ---------- tiny helpers ---------- */
+function h(tag, attrs, ...kids){
+  const el=document.createElement(tag);
+  if(attrs) for(const [k,v] of Object.entries(attrs)){
+    if(v==null||v===false) continue;
+    if(k==='class') el.className=v;
+    else if(k.startsWith('on')) el.addEventListener(k.slice(2),v);
+    else if(['value','checked','disabled','hidden','selected'].includes(k)) el[k]=v;
+    else el.setAttribute(k, v===true?'':String(v));
+  }
+  for(const c of kids.flat(Infinity)){ if(c==null||c===false) continue; el.append(c instanceof Node?c:document.createTextNode(String(c))); }
+  return el;
+}
+const pad=n=>String(n).padStart(2,'0');
+function todayISO(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function isoOf(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function days(a,b){ if(!a||!b) return null; const [y1,m1,d1]=a.split('-').map(Number),[y2,m2,d2]=b.split('-').map(Number); if(!y1||!y2) return null; return Math.round((Date.UTC(y2,m2-1,d2)-Date.UTC(y1,m1-1,d1))/864e5); }
+function niceDate(iso){ if(!iso) return '—'; const [y,m,d]=iso.split('-').map(Number); return new Date(y,m-1,d).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}); }
+const blank=v=>v==null||String(v).trim()==='';
+function cmp(a,b){ const A=blank(a),B=blank(b); if(A||B) return A===B?0:(A?1:-1); const na=Number(a),nb=Number(b); if(!isNaN(na)&&!isNaN(nb)) return na-nb; return String(a).localeCompare(String(b),undefined,{numeric:true}); }
+const uid=()=>Math.random().toString(36).slice(2,10);
+function slug(s){return (String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'var')+'-'+uid().slice(0,4);}
+function deepMerge(a,b){ for(const [k,v] of Object.entries(b)){ if(v&&typeof v==='object'&&!Array.isArray(v)){ if(!a[k]||typeof a[k]!=='object'||Array.isArray(a[k])) a[k]={}; deepMerge(a[k],v);} else a[k]=Array.isArray(v)?v.slice():v; } return a; }
+let toastT=null;
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true,3800); }
+const pref={ get(k,d){try{const v=localStorage.getItem('pr-'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}}, set(k,v){try{localStorage.setItem('pr-'+k,JSON.stringify(v));}catch(e){}} };
+
+/* Column key: plant_measurement_position_unit_basis_timing */
+const PLANTS=[['lentil','Lentil (crop)'],['pea','Field pea (crop)'],['kochia','Kochia'],['wildoat','Wild oat'],['foxtail','Green foxtail'],['weeds','All weeds pooled'],['volunteer','Volunteer crop']];
+const MEAS=[['control','Visual control rating'],['injury','Crop injury'],['cover','Ground cover (visual)']];
+const POS=[['','Whole plot (no position)'],['front','Front sample area'],['back','Back sample area']];
+const BASIS=[['plot','Whole plot'],['m2','1 m²'],['025m2','0.25 m² quadrat'],['05m2','0.5 m² quadrat'],['1m','1 m of row'],['50cm','50 cm of row']];
+const buildCode=v=>[v.plant,v.meas,v.pos||null,'pct',v.basis].filter(Boolean).join('_');
+const vcode=v=>v?(v.code||String(v.name||'').toLowerCase().replace(/[^a-z0-9]+/g,'_')):'removed';
+function vfriendly(v){ if(!v) return '(removed variable)'; if(!v.plant) return v.name||v.code;
+  const PL={lentil:'Lentil',pea:'Field pea',kochia:'Kochia',wildoat:'Wild oat',foxtail:'Green foxtail',weeds:'All weeds',volunteer:'Volunteer crop'};
+  const M={control:'control',injury:'injury',cover:'ground cover'};
+  const pl=PL[v.plant]||(v.plant.charAt(0).toUpperCase()+v.plant.slice(1));
+  const extra=[v.pos?`${v.pos} sample area`:null,v.basis&&v.basis!=='plot'?(BASIS.find(x=>x[0]===v.basis)||[0,v.basis])[1]:null].filter(Boolean);
+  return `${pl} ${M[v.meas]||v.meas}`+(extra.length?` (${extra.join(', ')})`:''); }
+function timingWords(t,s){ if(s.timing==='dae'){ const n=days(t.emergence,s.date); return n!=null&&n>=0?`${n} DAE`:'DAE unknown'; } const a=refAppFor(t,s); const n=a?days(a.date,s.date):null; return n!=null&&n>=0?`${n} DAA (${a.name})`:'DAA unknown'; }
+function refAppFor(t,s){ const apps=(t.apps||[]).filter(a=>a.date); return apps.find(a=>a.id===s.refApp)||apps.filter(a=>days(a.date,s.date)>=0).sort((a,b)=>cmp(b.date,a.date))[0]||null; }
+function timingOf(t,s){ if(s.timing==='dae'){ const n=days(t.emergence,s.date); return n!=null&&n>=0?`${n}dae`:'nadae'; } const a=refAppFor(t,s); const n=a?days(a.date,s.date):null; return n!=null&&n>=0?`${n}daa`:'nadaa'; }
+const SCALE=Array.from({length:21},(_,i)=>i*5);
+/* CWSS-SCM rating scale: precision ~2% at the top of efficacy and the bottom of injury, 5-10% elsewhere */
+const r=(a,b,s)=>{const o=[];for(let x=a;x<=b;x+=s)o.push(x);return o;};
+const CWSS={
+  control:[{label:'Very good to excellent · 91–100',lo:91,hi:100,vals:r(92,100,2),tone:'good'},
+           {label:'Good to very good · 80–90',lo:80,hi:90.99,vals:r(80,90,5),tone:'good'},
+           {label:'Suppression · 60–79',lo:60,hi:79.99,vals:r(60,75,5),tone:'mid'},
+           {label:'Poor · below 60',lo:0,hi:59.99,vals:r(0,50,10),tone:'bad'}],
+  injury:[{label:'Slight discoloration / stunting · 0–9',lo:0,hi:9.99,vals:r(0,8,2),tone:'good'},
+          {label:'Just acceptable · 10',lo:10,hi:10,vals:[10],tone:'ok'},
+          {label:'Not acceptable · 11–30',lo:10.01,hi:30,vals:r(15,30,5),tone:'mid'},
+          {label:'Severe · above 30',lo:30.01,hi:100,vals:r(40,100,10),tone:'bad'}]};
+function scaleGroups(v){ const g=v&&CWSS[v.meas]; return g||[{label:'0–100 in steps of 5',lo:0,hi:100,vals:SCALE,tone:'ok'}]; }
+function catOf(v,x){ if(x==null||!(v&&CWSS[v.meas])) return null; return CWSS[v.meas].find(g=>x>=g.lo&&x<=g.hi)||null; }
+
+/* ---------- state ---------- */
+let db=null, assets=null, dl=null;
+const S={view:'home',trials:[],trialsLoaded:false,trialsSlow:false,trialsErr:null,noDb:false,
+  tid:null,sessions:[],sessLoaded:false,sid:null,idx:0,draft:null,setup:null,settings:null,
+  jump:false,missingOnly:false,uploading:0,armed:null,pendingRender:false,busy:false};
+const trial=()=>S.trials.find(t=>t.id===S.tid);
+const session=()=>S.sessions.find(s=>s.id===S.sid);
+const sessPath=sid=>`trials/${S.tid}/sessions/${sid}`;
+
+const pcache=new Map();
+function parsed(t){
+  const k=t.id+':'+(t.updatedAt||0);
+  if(pcache.has(k)) return pcache.get(k);
+  const {headers,rows}=JSON.parse(t.data||'{"headers":[],"rows":[]}');
+  const m=t.map||{}; const pi=headers.indexOf(m.plot);
+  const plots=rows.map(r=>{const v={};headers.forEach((hd,i)=>v[hd]=r[i]);return {key:String(r[pi]),v};});
+  const byKey={}; plots.forEach(p=>byKey[p.key]=p);
+  const P={headers,rows,plots,byKey,map:m};
+  P.levels=col=>[...new Set(plots.map(p=>p.v[col]).filter(v=>!blank(v)).map(String))].sort(cmp);
+  pcache.set(k,P); return P;
+}
+
+/* ---------- saving queue (one write at a time per document) ---------- */
+const W={pending:new Map(),inflight:null,timer:null,state:'idle',stopped:false};
+function setSave(st){ W.state=st; const el=document.getElementById('savestate'); if(el) paintSave(el); }
+function paintSave(el){ const map={idle:['',''],saving:['Saving…','saving'],saved:['Saved',''],error:['Not saved yet — retrying','error'],denied:['Can’t save: no edit access','error']}; const [txt,c]=map[W.state]||map.idle; el.textContent=txt; el.className='status '+c; el.hidden=!txt; }
+function queuePatch(path,patch){ if(!db) return; const cur=W.pending.get(path)||{}; deepMerge(cur,patch); W.pending.set(path,cur); setSave('saving'); clearTimeout(W.timer); W.timer=setTimeout(flush,350); }
+async function flush(){
+  if(W.inflight||W.stopped) return;
+  const first=W.pending.entries().next().value;
+  if(!first){ setSave('saved'); return; }
+  const [path,patch]=first; W.pending.delete(path); W.inflight={path,patch};
+  try{ await db.doc(path).update(patch); }
+  catch(e){
+    const newer=W.pending.get(path)||{}; W.pending.set(path,deepMerge(deepMerge({},patch),newer)); W.inflight=null;
+    if(e&&(e.code==='invalid_argument'||e.code==='revoked'||e.code==='not_granted')){ W.stopped=true; setSave('denied'); toast('Ratings are not being saved: this account can’t edit this app’s data.'); return; }
+    setSave('error'); setTimeout(flush,3000); return;
+  }
+  W.inflight=null;
+  if(W.pending.size) flush(); else setSave('saved');
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden'){ clearTimeout(W.timer); flush(); }});
+function ratingsOf(s){
+  const path=sessPath(s.id); const o={ratings:JSON.parse(JSON.stringify(s.ratings||{}))};
+  if(W.inflight&&W.inflight.path===path) deepMerge(o,W.inflight.patch);
+  const p=W.pending.get(path); if(p) deepMerge(o,p);
+  return o.ratings;
+}
+const complete=(r,vars)=>!!r&&vars.every(v=>r[v]!=null);
+const photoOK=(s,r)=>!s.photos||!assets||!!(r&&(((r.photos||[]).length>0)||r.photoSkip));
+const plotDone=(s,r)=>complete(r,s.vars)&&photoOK(s,r);
+const partial=(r,vars)=>!!r&&vars.some(v=>r[v]!=null);
+
+/* ---------- data subscriptions ---------- */
+let unsubSess=null;
+function watchSessions(tid){
+  if(unsubSess){unsubSess();unsubSess=null;}
+  stopEntries();
+  S.sessions=[]; S.sessLoaded=false;
+  if(!tid||!db) return;
+  unsubSess=db.collection(`trials/${tid}/sessions`).onSnapshot(snap=>{
+    S.sessions=snap.docs.map(d=>({id:d.id,...d.data()})); S.sessLoaded=true; watchEntries(); softRender();
+  },e=>{ S.sessLoaded=true; toast('Rating dates could not be loaded. Reopen the app to try again.'); softRender(); });
+}
+function softRender(){
+  const a=document.activeElement;
+  if(a&&a.closest&&a.closest('#view')&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'&&a.type!=='file'){ S.pendingRender=true; return; }
+  render();
+}
+document.addEventListener('focusout',()=>{ if(S.pendingRender){ setTimeout(()=>{ if(S.pendingRender){ S.pendingRender=false; softRender(); } },250); }});
+
+/* ---------- navigation ---------- */
+function go(view,opts={}){
+  if('tid' in opts && opts.tid!==S.tid){ S.tid=opts.tid; watchSessions(S.tid); }
+  if('sid' in opts) S.sid=opts.sid;
+  S.view=view; S.jump=false; S.armed=null;
+  if(view==='rate') wake(true); else wake(false);
+  render(); window.scrollTo(0,0);
+}
+let lock=null;
+async function wake(on){ try{ if(on&&!lock&&navigator.wakeLock){ lock=await navigator.wakeLock.request('screen'); lock.addEventListener('release',()=>lock=null);} else if(!on&&lock){ await lock.release(); lock=null; } }catch(e){} }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&S.view==='rate') wake(true); });
+
+/* ---------- render root ---------- */
+function render(){
+  S.pendingRender=false;
+  const top=document.getElementById('topbar'), view=document.getElementById('view'), bot=document.getElementById('bottombar');
+  const t=trial();
+  if(['trial','setup','settings','rate','collect','cjoin','count'].includes(S.view)&&S.trialsLoaded&&!t){ S.view='home'; }
+  const back={import:'home',trial:'home',settings:'trial',setup:'trial',rate:'trial',collect:'trial',cjoin:'trial',count:'trial'}[S.view];
+  const ctx={home:'Visual ratings',import:'New trial',trial:'Trial',settings:'Trial settings',setup:'New rating date',rate:'Rating',collect:'Data collection',cjoin:'Data collection',count:'Collecting'}[S.view];
+  const saveEl=h('span',{id:'savestate'}); paintSave(saveEl);
+  top.replaceChildren(
+    back?h('button',{class:'ghost small',onclick:()=>go(back),'aria-label':'Back'},'← Back'):null,
+    h('div',{class:'brand'},h('small',null,ctx),(S.view==='home'||S.view==='import'||!t)?'Plot Rater':t.name),
+    saveEl
+  );
+  bot.replaceChildren();
+  let body;
+  try{
+    body = S.view==='home'?viewHome(): S.view==='import'?viewImport(bot): S.view==='trial'?viewTrial():
+           S.view==='settings'?viewSettings(): S.view==='setup'?viewSetup(bot): S.view==='collect'?viewCollect(bot): S.view==='cjoin'?viewJoin(bot): S.view==='count'?viewCount(bot): S.view==='rate'?viewRate(bot):viewHome();
+  }catch(e){ console.error(e); body=[h('div',{class:'err'},'Something went wrong showing this screen: '+e.message),h('button',{onclick:()=>go('home')},'Go to trials')]; }
+  view.replaceChildren(...[].concat(body).flat(Infinity).filter(x=>x!=null&&x!==false));
+}
+
+/* ---------- home ---------- */
+function viewHome(){
+  const out=[h('div',{class:'row'},h('h1',{class:'grow'},'Trials'),
+    h('button',{class:'primary',disabled:!db,onclick:()=>{S.draft=null;go('import');}},'+ New trial'))];
+  if(S.noDb){ out.push(h('div',{class:'err'},'Saved trials aren’t available in this view. Open this app from its claude.ai link while signed in.')); return out; }
+  if(S.trialsErr) out.push(h('div',{class:'err'},'Trials could not be loaded: '+S.trialsErr));
+  if(!S.trialsLoaded){ out.push(h('p',{class:'muted'},S.trialsSlow?'Can’t reach saved trials yet. Check your connection; this keeps trying.':'Loading trials…')); return out; }
+  if(S.trialsSlow) out.push(h('div',{class:'note'},'Showing trials saved on this device. They may be out of date until the connection returns.'));
+  if(!S.trials.length){
+    out.push(h('div',{class:'panel'},
+      h('b',null,'No trials yet'),
+      h('p',{class:'muted'},'Import a trial sheet (Excel or CSV, one plot per row). You’ll map the plot, rep and treatment columns, enter emergence and application dates, and pick what to rate.'),
+      h('button',{class:'primary',onclick:()=>{S.draft=null;go('import');}},'Import a trial sheet')));
+    return out;
+  }
+  out.push(h('div',{class:'sec'},S.trials.map(t=>{
+    let n=0; try{ n=parsed(t).plots.length; }catch(e){}
+    return h('button',{class:'card',onclick:()=>go('trial',{tid:t.id})},
+      h('b',null,t.name),
+      h('span',{class:'muted'},`${n} plots · ${(t.vars||[]).length} rating variable${(t.vars||[]).length===1?'':'s'}`),
+      h('span',{class:'row',style:'gap:6px;margin-top:4px'},
+        t.emergence?h('span',{class:'tag'},'Emerged '+niceDate(t.emergence)):h('span',{class:'tag flag'},'No emergence date'),
+        (t.apps||[]).map(a=>h('span',{class:'tag'},`${a.name}: ${a.date?niceDate(a.date):'no date'}`))));
+  })));
+  return out;
+}
+
+/* ---------- import ---------- */
+function headersFrom(row){ const seen={}; return row.map((v,i)=>{ let n=blank(v)?`Column ${i+1}`:String(v).trim(); if(seen[n]){ seen[n]++; n=`${n} (${seen[n]})`; } else seen[n]=1; return n; }); }
+function guessHeader(rows){ const top=rows.slice(0,30); const cnt=r=>r.filter(v=>!blank(v)).length; const max=Math.max(0,...top.map(cnt)); for(let i=0;i<top.length;i++){ if(cnt(top[i])>=Math.max(2,Math.ceil(max*0.6))) return i; } return 0; }
+function guessMap(hs){
+  const f=re=>hs.find(x=>re.test(x))||'';
+  const plot=f(/^plot/i)||f(/plot/i);
+  const rep=f(/^rep|^block/i);
+  const range=f(/^range|^tier|^pass/i);
+  const pos=f(/^row\b|^row$|^pos|^position/i)||f(/^row/i);
+  const trt=f(/^tr(ea)?t|treatment|^entry/i);
+  return {plot,rep,group:range||rep,pos,trt};
+}
+function loadSheet(d){
+  const ws=d.wb.Sheets[d.sheet];
+  d.raw=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:false})
+    .map(r=>r.map(v=>v instanceof Date?isoOf(v):(typeof v==='string'?v.trim():v)));
+  d.hdr=guessHeader(d.raw); applyHeader(d);
+}
+function applyHeader(d){
+  const width=Math.max(0,...d.raw.map(r=>r.length));
+  const hr=(d.raw[d.hdr]||[]).slice(); while(hr.length<width) hr.push(null);
+  d.headers=headersFrom(hr);
+  d.map=guessMap(d.headers);
+  const appCols=d.headers.filter(x=>/app/i.test(x)&&!Object.values(d.map).includes(x));
+  d.factors=new Set([d.map.trt,...appCols].filter(Boolean));
+  d.apps=appCols.map(c=>({id:uid(),name:c,date:'',col:c}));
+}
+async function onFile(file){
+  const d={fileName:file.name,name:file.name.replace(/\.(xlsx|xlsm|xls|csv)$/i,'').replace(/_/g,' '),emergence:'',
+           year:String(new Date().getFullYear()),site:'',codes:{plant:[],basis:[]},
+           vars:[{id:slug('weeds_control_pct_plot'),code:'weeds_control_pct_plot',plant:'weeds',meas:'control',pos:'',basis:'plot'}]};
+  try{
+    if(typeof XLSX==='undefined') throw new Error('The spreadsheet reader didn’t load. Check the connection and reopen the app.');
+    d.wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+    d.sheets=d.wb.SheetNames; d.sheet=d.sheets[0]; loadSheet(d);
+    S.draft=d; render();
+  }catch(e){ toast('Couldn’t read that file: '+e.message); }
+}
+function colSelect(id,label,val,headers,onch,optional=true){
+  return h('label',{class:'fld',for:id},label,
+    h('select',{id,onchange:e=>onch(e.target.value)},
+      optional?h('option',{value:'',selected:!val},'(none)'):null,
+      headers.map(x=>h('option',{value:x,selected:x===val},x))));
+}
+/* ---------- wizard helpers ---------- */
+function wizTop(steps,i){
+  return h('div',{class:'wiz-top'},
+    h('span',{class:'muted',style:'font-size:14px'},`Step ${i+1} of ${steps.length} · ${steps[i]}`),
+    h('div',{class:'dots','aria-hidden':'true'},steps.map((_,k)=>h('i',{class:k===i?'on':k<i?'past':''}))));
+}
+function wizBar(bot,back,next,label){
+  bot.replaceChildren(h('div',{class:'bottom'},h('div',{class:'top-in'},
+    h('button',{onclick:back},'Back'),
+    h('button',{class:'primary',style:'flex:2',onclick:next},label||'Next'))));
+}
+function choice(id,on,title,sub,onclick,disabled){
+  return h('button',{class:'choice',id,'aria-pressed':String(!!on),disabled:!!disabled,onclick},h('span',null,title),sub?h('small',null,sub):null);
+}
+
+/* ---------- import (4 steps) ---------- */
+const IMPORT_STEPS=['File','Columns','Trial details','Variables'];
+function importRows(d){ const pi=d.headers.indexOf(d.map.plot); return d.raw.slice(d.hdr+1).filter(r=>pi>=0&&!blank(r[pi])); }
+function columnProblems(d){
+  const rows=importRows(d), pi=d.headers.indexOf(d.map.plot), out=[];
+  if(!d.map.plot) out.push('Choose the column that holds plot numbers.');
+  else{
+    const keys=rows.map(r=>String(r[pi])); const dup=keys.filter((k,i)=>keys.indexOf(k)!==i);
+    if(dup.length) out.push('Some plot numbers repeat ('+[...new Set(dup)].slice(0,6).join(', ')+'). Each row needs its own plot number.');
+    if(!keys.length) out.push('No plots found below the header row.');
+  }
+  return out;
+}
+function viewImport(bot){
+  const d=S.draft;
+  const fileInput=(label,cls)=>h('label',{class:'btn filebtn '+(cls||'')},label,
+    h('input',{type:'file',id:'f-file',accept:'.xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv',
+      onchange:e=>{ const f=e.target.files[0]; if(f) onFile(f); }}));
+  if(!d){
+    return [h('div',{class:'hero'},
+      h('h1',null,'Import a trial'),
+      h('p',{class:'muted'},'An Excel or CSV sheet with one plot per row. On a phone you can pick it straight from OneDrive.'),
+      fileInput('Choose file','primary big'))];
+  }
+  const i=d.step||0; const step=n=>{ d.step=n; render(); window.scrollTo(0,0); };
+  const out=[wizTop(IMPORT_STEPS,i)];
+  const hs=d.headers;
+  if(i===0){
+    const rows=importRows(d);
+    out.push(h('h1',null,'Your file'),
+      h('div',{class:'panel'},
+        h('b',{style:'font-size:17px;word-break:break-word'},d.fileName),
+        h('span',{class:'muted'},`${rows.length} plots found`),
+        d.sheets.length>1?h('label',{class:'fld',for:'f-sheet'},'Sheet',
+          h('select',{id:'f-sheet',onchange:e=>{d.sheet=e.target.value;loadSheet(d);render();}},d.sheets.map(s=>h('option',{value:s,selected:s===d.sheet},s)))):null),
+      h('details',{class:'more'},h('summary',null,'Preview, or change the header row'),
+        h('div',{class:'sec',style:'margin-top:10px'},
+          h('label',{class:'fld',for:'f-hdr'},'Column names are in row',
+            h('input',{type:'number',id:'f-hdr',min:1,max:d.raw.length,value:d.hdr+1,inputmode:'numeric',style:'max-width:120px',
+              onchange:e=>{ const n=Math.max(1,Math.min(d.raw.length,parseInt(e.target.value)||1)); d.hdr=n-1; applyHeader(d); render(); }})),
+          h('div',{class:'tablewrap'},h('table',null,
+            h('thead',null,h('tr',null,hs.map(x=>h('th',null,x)))),
+            h('tbody',null,d.raw.slice(d.hdr+1,d.hdr+6).map(r=>h('tr',null,hs.map((_,k)=>h('td',null,r[k]??''))))))))),
+      fileInput('Choose a different file','ghost'));
+    wizBar(bot,()=>{S.draft=null;render();},()=>{ if(!rows.length) return toast('No plots found. Check the header row.'); step(1); });
+  }
+  if(i===1){
+    const set=k=>v=>{ d.map[k]=v; if(k==='trt'&&v) d.factors.add(v); render(); };
+    const probs=columnProblems(d);
+    const line=(label,val)=>h('div',{class:'kv'},h('span',null,label),h('b',null,val||'Not set'));
+    out.push(h('h1',null,'Check the columns'),
+      h('p',{class:'muted'},'Found in your sheet. Change any that are wrong.'),
+      h('div',{class:'panel',style:'gap:0'},
+        line('Plot number',d.map.plot),
+        line('Rep',d.map.rep),
+        line('Treatment',d.map.trt),
+        line('Plot order within rep',d.map.pos)),
+      h('div',{class:'sec',style:'gap:8px'},h('h2',null,'Shown while rating'),
+        h('div',{class:'chips'},[...d.factors].filter(Boolean).map(x=>h('span',{class:'tag'},x)))),
+      h('details',{class:'more',open:!!d.editCols,ontoggle:e=>{d.editCols=e.target.open;}},h('summary',null,'Change columns'),
+        h('div',{class:'sec',style:'margin-top:10px'},
+          h('div',{class:'grid2'},
+            colSelect('m-plot','Plot number',d.map.plot,hs,set('plot'),false),
+            colSelect('m-rep','Rep',d.map.rep,hs,set('rep')),
+            colSelect('m-trt','Treatment',d.map.trt,hs,set('trt')),
+            colSelect('m-group','Rep used for walking',d.map.group,hs,set('group')),
+            colSelect('m-pos','Plot order within rep',d.map.pos,hs,set('pos'))),
+          h('b',null,'Columns to show while rating'),
+          h('div',{class:'checks'},hs.filter(x=>x!==d.map.plot&&x!==d.map.rep&&x!==d.map.group&&x!==d.map.pos).map((x,k)=>
+            h('label',{class:'check'},h('input',{type:'checkbox',id:'fac-'+k,checked:d.factors.has(x),onchange:e=>{e.target.checked?d.factors.add(x):d.factors.delete(x);render();}}),x))))),
+      probs.length?h('div',{class:'err'},probs.map(p=>h('div',null,p))):null);
+    wizBar(bot,()=>step(0),()=>{ if(probs.length){ d.editCols=true; render(); return toast(probs[0]); } step(2); });
+  }
+  if(i===2){
+    out.push(h('h1',null,'Trial details'),basicsFields(d),h('h2',null,'Dates'),datesFields(d));
+    wizBar(bot,()=>step(1),()=>{ if(!String(d.name||'').trim()) return toast('Give the trial a name.'); step(3); });
+  }
+  if(i===3){
+    out.push(h('h1',null,'What will you collect this season?'),h('p',{class:'muted'},'You can change this later in trial settings.'),h('h2',null,'Visual ratings'),varsFields(d),h('h2',null,'Counts and heights'),planFields(d));
+    wizBar(bot,()=>step(2),()=>{ if(!d.vars.length&&!Object.keys(d.plan||{}).length) return toast('Add at least one rating variable, count or height.'); { const pp=planProblems(d.plan||{}); if(pp) return toast(pp); } if(!S.busy) saveImport(d,importRows(d)); },S.busy?'Saving…':'Save trial');
+  }
+  return out;
+}
+function basicsFields(d){
+  return h('div',{class:'sec'},
+    h('label',{class:'fld',for:'f-name'},'Trial name',h('input',{type:'text',id:'f-name',value:d.name||'',oninput:e=>{d.name=e.target.value;}})),
+    h('div',{class:'grid2'},
+      h('label',{class:'fld',for:'f-year'},'Year',h('input',{type:'text',id:'f-year',inputmode:'numeric',value:d.year||'',oninput:e=>{d.year=e.target.value.trim();}})),
+      h('label',{class:'fld',for:'f-site'},'Site',h('input',{type:'text',id:'f-site',value:d.site||'',placeholder:'Kernen',oninput:e=>{d.site=e.target.value;}}))));
+}
+function datesFields(d){
+  return h('div',{class:'sec'},
+    h('label',{class:'fld',for:'f-emerg'},'Crop emergence',h('input',{type:'date',id:'f-emerg',value:d.emergence||'',onchange:e=>d.emergence=e.target.value})),
+    h('span',{class:'flabel'},'Herbicide applications'),
+    d.apps.length?h('div',{class:'sec',style:'gap:8px'},d.apps.map(a=>h('div',{class:'approw'},
+      h('input',{type:'text',id:'app-n-'+a.id,'aria-label':'Application name',value:a.name,oninput:e=>a.name=e.target.value}),
+      h('input',{type:'date',id:'app-d-'+a.id,'aria-label':`Date of ${a.name}`,value:a.date||'',onchange:e=>a.date=e.target.value}),
+      h('button',{class:'ghost icon','aria-label':`Remove ${a.name}`,onclick:()=>{d.apps=d.apps.filter(x=>x!==a);render();}},'×')))):null,
+    h('button',{class:'small',style:'align-self:flex-start',onclick:()=>{d.apps.push({id:uid(),name:'Application '+(d.apps.length+1),date:'',col:''});render();}},'+ Add application'));
+}
+function varsFields(d){
+  d.codes=d.codes||{plant:[],basis:[]};
+  const vb=d.vb||(d.vb={plant:'kochia',meas:'control',pos:'',basis:'plot',ckind:'plant'});
+  const plants=[...PLANTS,...d.codes.plant.map(c=>[c,c])];
+  const bases=[...BASIS,...d.codes.basis.map(c=>[c,c])];
+  const preview=buildCode(vb); const dupe=d.vars.some(v=>vcode(v)===preview);
+  return h('div',{class:'sec',style:'gap:16px'},
+    d.vars.length?h('div',{class:'sec',style:'gap:8px'},d.vars.map(v=>{ const used=d.usedVars&&d.usedVars.has(v.id);
+      return h('div',{class:'varrow'},h('span',null,vfriendly(v)),
+        used?h('span',{class:'muted',style:'font-size:13px'},'Rated'):h('button',{class:'ghost icon','aria-label':'Remove '+vfriendly(v),onclick:()=>{d.vars=d.vars.filter(x=>x!==v);render();}},'×')); })):
+      h('p',{class:'muted'},'No variables yet.'),
+    h('div',{class:'panel'},
+      h('b',null,'Add a variable'),
+      h('span',{class:'flabel'},'Plant'),
+      h('div',{class:'chips'},plants.map(([c,l])=>h('button',{class:'chip','aria-pressed':String(vb.plant===c),onclick:()=>{vb.plant=c;render();}},l.replace(' (crop)','')))),
+      h('span',{class:'flabel'},'Measurement'),
+      seg('vb-meas',vb.meas,MEAS.map(([c,l])=>[c,l.replace('Visual control rating','Control').replace('Crop injury','Injury').replace('Ground cover (visual)','Ground cover')]),v=>{vb.meas=v;render();}),
+      h('details',{class:'more',open:!!(vb.pos||vb.basis!=='plot'||d.openArea),ontoggle:e=>{d.openArea=e.target.open;}},h('summary',null,'Sample area (optional)'),
+        h('div',{class:'sec',style:'margin-top:10px'},
+          seg('vb-pos',vb.pos,POS.map(([c,l])=>[c,c?l.replace(' sample area',''):'Whole plot']),v=>{vb.pos=v;render();}),
+          h('label',{class:'fld',for:'vb-basis'},'Basis',h('select',{id:'vb-basis',onchange:e=>{vb.basis=e.target.value;render();}},bases.map(([c,l])=>h('option',{value:c,selected:vb.basis===c},l)))))),
+      h('button',{class:'primary',disabled:dupe,onclick:()=>{ d.vars.push({id:slug(preview),code:preview,plant:vb.plant,meas:vb.meas,pos:vb.pos,basis:vb.basis}); render(); }},dupe?vfriendly(vb)+' added':'Add '+vfriendly(vb))),
+    h('details',{class:'more'},h('summary',null,'Add a new code to the key'),
+      h('div',{class:'sec',style:'margin-top:10px'},
+        h('p',{class:'muted',style:'font-size:14px'},'Only add codes that are in the lab’s column key. Lowercase letters and digits.'),
+        h('div',{class:'row'},
+          h('select',{id:'c-kind',style:'width:auto',onchange:e=>{vb.ckind=e.target.value;}},h('option',{value:'plant',selected:vb.ckind==='plant'},'Plant'),h('option',{value:'basis',selected:vb.ckind==='basis'},'Basis')),
+          h('input',{type:'text',id:'c-new',placeholder:'cleavers',style:'flex:1;min-width:120px'}),
+          h('button',{class:'small',onclick:()=>{ const el=document.getElementById('c-new'); const c=el.value.trim(); if(!/^[a-z0-9]+$/.test(c)) return toast('Use lowercase letters and digits only.'); const list=vb.ckind==='basis'?d.codes.basis:d.codes.plant; const base=vb.ckind==='basis'?BASIS:PLANTS; if(list.includes(c)||base.some(b=>b[0]===c)) return toast(c+' is already in the key.'); list.push(c); vb[vb.ckind]=c; render(); }},'Add code')))));
+}
+function trialFields(d){
+  return [h('section',{class:'sec'},h('h2',null,'Trial'),basicsFields(d)),
+    h('section',{class:'sec'},h('h2',null,'Dates'),datesFields(d)),
+    h('section',{class:'sec'},h('h2',null,'Visual ratings'),varsFields(d)),
+    h('section',{class:'sec'},h('h2',null,'Counts and heights'),planFields(d))];
+}
+async function saveImport(d,dataRows){
+  const rows=dataRows.map(r=>d.headers.map((_,i)=>r[i]??null));
+  const data=JSON.stringify({headers:d.headers,rows});
+  if(data.length>230000) return toast('This sheet is too large to store as one trial. Remove extra columns and try again.');
+  const factors=[d.map.trt,...d.factors].filter((x,i,a)=>x&&a.indexOf(x)===i);
+  const doc={name:d.name.trim(),fileName:d.fileName,createdAt:Date.now(),updatedAt:Date.now(),data,map:d.map,factors,
+    apps:d.apps.map(a=>({id:a.id,name:a.name.trim()||'Application',date:a.date||'',col:a.col||''})),
+    emergence:d.emergence||'',year:String(d.year||'').trim(),site:String(d.site||'').trim(),codes:d.codes||{plant:[],basis:[]},vars:d.vars.map(({id,code,plant,meas,pos,basis})=>({id,code,plant,meas,pos,basis})),plan:d.plan||{}};
+  S.busy=true; render();
+  try{ const ref=await db.collection('trials').add(doc); S.busy=false; S.draft=null; toast('Trial saved'); go('trial',{tid:ref.id}); }
+  catch(e){ S.busy=false; render(); toast(e.code==='invalid_argument'?'Couldn’t save: this account may not have edit access to the app.':'Couldn’t save the trial: '+e.message); }
+}
+
+/* ---------- trial page ---------- */
+function dayTags(t,date){
+  const out=[]; const dae=days(t.emergence,date);
+  out.push(h('span',{class:'tag acc'},dae==null?'DAE —':`DAE ${dae}`));
+  (t.apps||[]).forEach(a=>{ const n=days(a.date,date); out.push(h('span',{class:'tag'+(n!=null&&n<0?' flag':'')},n==null?`DAA ${a.name} —`:n<0?`${a.name}: not applied yet`:`DAA ${a.name} ${n}`)); });
+  return out;
+}
+const sortedSessions=()=>S.sessions.slice().sort((a,b)=>cmp(a.date,b.date)||(a.createdAt||0)-(b.createdAt||0));
+function viewTrial(){
+  const t=trial(); if(!t) return h('p',{class:'muted'},'Loading…');
+  const P=parsed(t);
+  const varName=id=>vfriendly(t.vars.find(v=>v.id===id));
+  const out=[h('div',{class:'sec'},h('h1',null,t.name),
+    h('p',{class:'muted'},`${P.plots.length} plots · ${P.levels(t.map.trt||'').length||'—'} treatments · ${P.levels(t.map.rep||'').length||'—'} reps`),
+    h('div',{class:'row',style:'gap:6px'},
+      t.emergence?h('span',{class:'tag acc'},'Emerged '+niceDate(t.emergence)):h('span',{class:'tag flag'},'Add emergence date'),
+      (t.apps||[]).map(a=>h('span',{class:'tag'+(a.date?'':' flag')},`${a.name}: ${a.date?niceDate(a.date):'no date'}`))))];
+  S.sessions.filter(s=>isCount(s)&&!s.closed).sort((a,b)=>cmp(b.date,a.date)).forEach(s=>out.push(countCard(t,s,true)));
+  out.push(h('button',{class:'primary block big',onclick:()=>startCollection()},'Start data collection'));
+  out.push(h('div',{class:'row'},
+    h('button',{class:'grow',onclick:exportTrial,disabled:!S.sessLoaded},'Export to Excel'),
+    h('button',{class:'grow',onclick:()=>openSettings()},'Trial settings')));
+  const ss=sortedSessions();
+  const sec=h('section',{class:'sec'},h('h2',null,'Data collection days'));
+  if(!S.sessLoaded) sec.append(h('p',{class:'muted'},'Loading…'));
+  else if(!ss.length) sec.append(h('div',{class:'panel'},h('p',{class:'muted'},'Nothing rated yet. Start a rating date to choose variables, photos, walking path and treatments.')));
+  else ss.slice().reverse().forEach(s=>{
+    if(isCount(s)){ sec.append(countCard(t,s)); return; }
+    const R=ratingsOf(s); const done=s.plots.filter(k=>plotDone(s,R[k])).length; const ph=s.plots.reduce((n,k)=>n+((R[k]&&R[k].photos)||[]).length,0);
+    const armedKey='del-'+s.id;
+    sec.append(h('div',{class:'panel'},
+      h('div',{class:'row'},h('b',{class:'grow'},niceDate(s.date)),h('span',{class:'mono muted'},`${done} / ${s.plots.length}`)),
+      h('div',{class:'progress'},h('i',{style:`width:${s.plots.length?Math.round(done/s.plots.length*100):0}%`})),
+      h('p',{class:'muted',style:'font-size:14px'},timingWords(t,s)+' · '+s.vars.map(varName).join(', ')+(s.filter&&s.filter!=='All plots'?' — '+s.filter:'')+(s.photos?` · ${ph} photo${ph===1?'':'s'}`:'')),
+      h('div',{class:'row'},
+        h('button',{class:'primary grow',onclick:()=>{S.idx=Math.min(s.pos||0,s.plots.length-1);go('rate',{sid:s.id});}},done===s.plots.length?'Review':'Continue rating'),
+        ph?h('button',{class:'small',onclick:()=>downloadPhotos(s)},'Photos (.zip)'):null,
+        h('button',{class:'small danger'+(S.armed===armedKey?' armed':''),onclick:()=>{ if(S.armed===armedKey) deleteSession(s); else { S.armed=armedKey; render(); } }},S.armed===armedKey?'Tap again to delete':'Delete'))));
+  });
+  out.push(sec);
+  return out;
+}
+async function deleteSession(s){
+  S.armed=null;
+  try{ await db.doc(sessPath(s.id)).delete(); W.pending.delete(sessPath(s.id)); toast('Rating date deleted');
+    if(assets){ const R=s.ratings||{}; for(const k in R) for(const id of (R[k].photos||[])) { try{ await assets.delete(id); }catch(e){} } }
+  }catch(e){ toast('Couldn’t delete: '+e.message); }
+  render();
+}
+
+/* ---------- settings ---------- */
+function openSettings(){
+  const t=trial(); const used=new Set(); S.sessions.forEach(s=>(s.vars||[]).forEach(v=>used.add(v)));
+  S.settings={plan:JSON.parse(JSON.stringify(t.plan||{})),name:t.name,emergence:t.emergence||'',year:t.year||'',site:t.site||'',codes:JSON.parse(JSON.stringify(t.codes||{plant:[],basis:[]})),apps:JSON.parse(JSON.stringify(t.apps||[])),vars:JSON.parse(JSON.stringify(t.vars||[])),usedVars:used};
+  go('settings');
+}
+function viewSettings(){
+  const t=trial(), d=S.settings; if(!t||!d) return h('p',null,'Loading…');
+  const P=parsed(t); const armed=S.armed==='del-trial';
+  return [h('h1',null,'Trial settings'),trialFields(d,P.headers),
+    h('button',{class:'primary block',disabled:S.busy||!d.name.trim()||!d.vars.length,onclick:saveSettings},S.busy?'Saving…':'Save changes'),
+    h('div',{class:'panel'},h('b',null,'Delete trial'),h('p',{class:'muted',style:'font-size:14px'},'Removes the trial, every rating date and every photo. This can’t be undone. Export to Excel first if you need the data.'),
+      h('button',{class:'danger'+(armed?' armed':''),onclick:()=>{ if(armed) deleteTrial(); else { S.armed='del-trial'; render(); } }},armed?'Tap again to delete everything':'Delete trial'))];
+}
+async function saveSettings(){
+  const d=S.settings; const pp=planProblems(d.plan||{}); if(pp) return toast(pp); S.busy=true; render();
+  try{ await db.doc('trials/'+S.tid).update({plan:d.plan||{},name:d.name.trim(),emergence:d.emergence||'',year:String(d.year||'').trim(),site:String(d.site||'').trim(),codes:d.codes,apps:d.apps.map(a=>({id:a.id,name:(a.name||'').trim()||'Application',date:a.date||'',col:a.col||''})),vars:d.vars,updatedAt:Date.now()});
+    S.busy=false; toast('Saved'); go('trial'); }
+  catch(e){ S.busy=false; render(); toast('Couldn’t save: '+e.message); }
+}
+async function deleteTrial(){
+  S.armed=null; S.busy=true; render();
+  try{
+    for(const s of S.sessions){ await db.doc(sessPath(s.id)).delete(); if(assets){ const R=s.ratings||{}; for(const k in R) for(const id of (R[k].photos||[])){ try{await assets.delete(id);}catch(e){} } } }
+    await db.doc('trials/'+S.tid).delete(); S.busy=false; toast('Trial deleted'); go('home',{tid:null});
+  }catch(e){ S.busy=false; render(); toast('Couldn’t delete: '+e.message); }
+}
+
+/* ---------- session setup ---------- */
+function walkOrder(t,P,st){
+  const g=t.map.group, p=t.map.pos;
+  const groups=new Map();
+  P.plots.forEach(pl=>{ const k=g?String(pl.v[g]??''):'_'; if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(pl); });
+  let keys=[...groups.keys()].sort(cmp); if(st.startRep==='last') keys.reverse();
+  const out=[];
+  keys.forEach((k,gi)=>{ const list=groups.get(k).slice().sort((a,b)=>p?(cmp(a.v[p],b.v[p])||cmp(a.key,b.key)):cmp(a.key,b.key));
+    let asc=st.startRow!=='high'; if(st.walk==='serp'&&gi%2===1) asc=!asc; if(!asc) list.reverse(); out.push(...list); });
+  return out;
+}
+function selected(t,P,st){
+  const txt=(st.text||'').trim().toLowerCase();
+  return walkOrder(t,P,st).filter(pl=>{
+    for(const [col,vals] of Object.entries(st.levels)){ if(vals.length&&!vals.includes(String(pl.v[col]??''))) return false; }
+    if(txt&&!(t.factors||[]).some(c=>String(pl.v[c]??'').toLowerCase().includes(txt))) return false;
+    return true;
+  });
+}
+function filterDesc(st){
+  const parts=Object.entries(st.levels).filter(([,v])=>v.length).map(([c,v])=>`${c}: ${v.join(', ')}`);
+  if((st.text||'').trim()) parts.push(`contains “${st.text.trim()}”`);
+  return parts.length?parts.join('; '):'All plots';
+}
+function seg(id,cur,opts,onpick){ return h('div',{class:'seg',role:'group',id},opts.map(([v,l,sub])=>h('button',{'aria-pressed':String(cur===v),onclick:()=>onpick(v)},l,sub?h('small',null,sub):null))); }
+const SETUP_STEPS=['Photos','Date','Variables','Walking path','Plots','Review'];
+function startSetup(){
+  const t=trial(); const last=ratingSessions().slice(-1)[0];
+  S.setup={step:0,date:todayISO(),vars:t.vars.map(v=>v.id),photos:null,walk:pref.get('walk','serp'),startRep:pref.get('startRep','first'),startRow:pref.get('startRow','low'),
+    blind:false,levels:{},text:'',open:{},last:last||null};
+  { const a=refAppFor(t,{date:S.setup.date}); S.setup.refApp=a?a.id:''; S.setup.timing=last&&last.timing==='dae'?'dae':'daa'; if(!a&&t.emergence) S.setup.timing='dae'; }
+  if(last){ S.setup.vars=last.vars.filter(id=>t.vars.some(v=>v.id===id)); if(!S.setup.vars.length) S.setup.vars=t.vars.map(v=>v.id); }
+  go('setup');
+}
+function useLast(t,st){
+  const L=st.last; if(!L) return;
+  Object.assign(st,{photos:!!L.photos,walk:L.walk||st.walk,startRep:L.startRep||st.startRep,startRow:L.startRow||st.startRow,blind:!!L.blind,
+    levels:JSON.parse(JSON.stringify(L.levels||{})),text:L.text||'',timing:L.timing==='dae'?'dae':'daa'});
+  const vs=(L.vars||[]).filter(id=>t.vars.some(v=>v.id===id)); if(vs.length) st.vars=vs;
+  if(st.timing==='daa'){ const a=(t.apps||[]).find(x=>x.id===L.refApp&&x.date&&days(x.date,st.date)>=0); if(a) st.refApp=a.id; }
+}
+function setupTiming(t,st){
+  const isDae=st.timing==='dae'; const refA=(t.apps||[]).find(x=>x.id===st.refApp);
+  const n=isDae?days(t.emergence,st.date):(refA?days(refA.date,st.date):null);
+  return {ok:n!=null&&n>=0,n,label:n!=null&&n>=0?(isDae?`${n} days after emergence`:`${n} days after ${refA.name}`):'Not set'};
+}
+function repEnds(t,P,gv){
+  const g=t.map.group, p=t.map.pos;
+  const list=P.plots.filter(x=>!g||String(x.v[g]??'')===String(gv)).sort((a,b)=>p?(cmp(a.v[p],b.v[p])||cmp(a.key,b.key)):cmp(a.key,b.key));
+  return list.length?[list[0].key,list[list.length-1].key]:['?','?'];
+}
+function pathText(t,P,st){
+  const gl=P.levels(t.map.group||'');
+  if(!gl.length) return 'Plot-number order';
+  const r1=st.startRep==='first'?gl[0]:gl[gl.length-1], r2=gl.length>1?(st.startRep==='first'?gl[1]:gl[gl.length-2]):null;
+  const leg=(gv,fromFirst)=>{ const [f,l]=repEnds(t,P,gv); return `Rep ${gv}: Plot ${fromFirst?f:l} → ${fromFirst?l:f}`; };
+  const first=st.startRow!=='high';
+  return leg(r1,first)+(r2!=null?`, then ${leg(r2,st.walk==='serp'?!first:first)}`:'');
+}
+function viewSetup(bot){
+  const t=trial(), st=S.setup; if(!t||!st) return h('p',null,'Loading…');
+  const P=parsed(t); const sel=selected(t,P,st); const tm=setupTiming(t,st);
+  const i=st.step||0; const step=n=>{ st.step=n; render(); window.scrollTo(0,0); };
+  const out=[wizTop(SETUP_STEPS,i)];
+  const varName=id=>vfriendly(t.vars.find(v=>v.id===id));
+  const checks=[()=>st.photos==null?'Choose whether to take photos.':'',()=>!st.date?'Enter the rating date.':!tm.ok?'Choose what the days are counted from.':'',()=>!st.vars.length?'Pick at least one variable.':'',()=>'',()=>!sel.length?'No plots match. Widen the selection.':''];
+  const next=()=>{ const why=i<checks.length?checks[i]():''; if(why) return toast(why); if(i<SETUP_STEPS.length-1) step(i+1); else { for(let k=0;k<checks.length;k++){ const w=checks[k](); if(w){ toast(w); return step(k); } } if(!S.busy) createSession(); } };
+  wizBar(bot,()=>{ if(i===0) go('trial'); else step(i-1); },next,i===SETUP_STEPS.length-1?(S.busy?'Starting…':'Start rating'):'Next');
+
+  if(i===0){
+    out.push(h('h1',null,'Take photos this time?'),
+      choice('s-ph-yes',st.photos===true,'Yes, take photos','A photo of each plot before moving on',()=>{st.photos=true;pref.set('photos',true);step(1);}),
+      choice('s-ph-no',st.photos===false,'No photos',null,()=>{st.photos=false;step(1);}));
+    if(st.last) out.push(h('div',{class:'sec',style:'gap:8px;margin-top:8px'},
+      h('span',{class:'flabel'},'Or'),
+      choice('s-last',false,'Same setup as last time',`From ${niceDate(st.last.date)}. You’ll review it before starting.`,()=>{useLast(t,st);step(5);})));
+  }
+  if(i===1){
+    const apps=(t.apps||[]);
+    out.push(h('h1',null,'Rating date'),
+      h('label',{class:'fld',for:'s-date'},'Date',h('input',{type:'date',id:'s-date',value:st.date,onchange:e=>{st.date=e.target.value;render();}})),
+      h('span',{class:'flabel'},'Count days from'),
+      apps.map(a=>{ const n=days(a.date,st.date); const bad=!a.date||n<0;
+        return choice('s-app-'+a.id,st.timing==='daa'&&st.refApp===a.id,a.name,!a.date?'No date entered':n<0?'Applied after this date':`${n} days after application`,()=>{st.timing='daa';st.refApp=a.id;render();},bad); }),
+      (()=>{ const n=days(t.emergence,st.date); return choice('s-dae',st.timing==='dae','Crop emergence',!t.emergence?'No emergence date entered':n<0?'Before emergence':`${n} days after emergence`,()=>{st.timing='dae';render();},!t.emergence||n<0); })(),
+      h('button',{class:'small ghost',style:'align-self:flex-start;color:var(--accent)',onclick:()=>openSettings()},'Edit dates in trial settings'));
+  }
+  if(i===2){
+    out.push(h('h1',null,'What are you rating?'),
+      t.vars.map(v=>{ const on=st.vars.includes(v.id);
+        return choice('s-var-'+v.id,on,vfriendly(v),null,()=>{ st.vars=on?st.vars.filter(x=>x!==v.id):t.vars.map(x=>x.id).filter(x=>x===v.id||st.vars.includes(x)); render(); }); }),
+      h('button',{class:'small ghost',style:'align-self:flex-start;color:var(--accent)',onclick:()=>openSettings()},'Add or change variables'));
+  }
+  if(i===3){
+    const gl=P.levels(t.map.group||''), pl=P.levels(t.map.pos||'');
+    out.push(h('h1',null,'Walking path'),
+      choice('s-serp',st.walk==='serp','Serpentine','Turn around at the end of each rep',()=>{st.walk='serp';pref.set('walk','serp');render();}),
+      choice('s-same',st.walk==='same','Same direction','Start every rep from the same end',()=>{st.walk='same';pref.set('walk','same');render();}),
+      gl.length&&pl.length?h('div',{class:'grid2'},
+        h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Start in rep'),
+          seg('s-rep',st.startRep,[['first',`Rep ${gl[0]}`],['last',`Rep ${gl[gl.length-1]}`]],v=>{st.startRep=v;pref.set('startRep',v);render();})),
+        h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Start at'),
+          seg('s-row',st.startRow,(()=>{ const [f,l]=repEnds(t,P,st.startRep==='first'?gl[0]:gl[gl.length-1]); return [['low','First plot',`Plot ${f}`],['high','Last plot',`Plot ${l}`]]; })(),v=>{st.startRow=v;pref.set('startRow',v);render();}))):null,
+      h('p',{class:'pathline'},pathText(t,P,st)+' …'));
+  }
+  if(i===4){
+    const facs=(t.factors||[]).filter(c=>P.headers.includes(c));
+    const anyF=Object.values(st.levels).some(v=>v.length)||(st.text||'').trim();
+    out.push(h('h1',null,'Which plots?'),
+      h('p',{class:'bigcount',id:'sel-count'},`${sel.length} of ${P.plots.length} plots`),
+      anyF?h('button',{class:'small',style:'align-self:flex-start',onclick:()=>{st.levels={};st.text='';render();}},'Rate all plots'):h('p',{class:'muted'},'All plots are selected. Narrow it down below if you need to.'),
+      h('div',{class:'sec',style:'gap:8px'},facs.map(col=>{ const lv=P.levels(col); const cur=st.levels[col]||[];
+        if(lv.length>60) return null;
+        return h('details',{class:'more',open:!!st.open[col],ontoggle:e=>{st.open[col]=e.target.open;}},
+          h('summary',null,h('span',{class:'grow'},col),h('span',{class:'muted',style:'font-weight:400;font-size:14px;margin-left:auto;padding-left:8px;text-align:right'},cur.length?cur.join(', '):'All')),
+          h('div',{class:'chips',style:'margin-top:10px'},lv.map(v=>{ const on=cur.includes(v); return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>{ st.levels[col]=on?cur.filter(x=>x!==v):[...cur,v]; render(); }},v); })));
+      }),
+      h('details',{class:'more',open:!!(st.open._text||st.text),ontoggle:e=>{st.open._text=e.target.open;}},h('summary',null,'Search treatments'),
+        h('input',{type:'text',id:'s-text',style:'margin-top:10px',value:st.text,placeholder:'Solo',oninput:e=>{ st.text=e.target.value; const c=document.getElementById('sel-count'); if(c) c.textContent=`${selected(t,P,st).length} of ${P.plots.length} plots`; }}))),
+      h('label',{class:'check'},h('input',{type:'checkbox',id:'s-blind',checked:st.blind,onchange:e=>st.blind=e.target.checked}),'Rate blind (hide treatments)'));
+  }
+  if(i===5){
+    const row=(label,val,to)=>h('button',{class:'sumrow',onclick:()=>step(to)},h('span',null,label),h('b',null,val),h('i',{'aria-hidden':'true'},'Change'));
+    out.push(h('h1',null,'Ready to rate'),
+      h('div',{class:'panel',style:'gap:0;padding-block:4px'},
+        row('Date',`${niceDate(st.date)} · ${tm.label}`,1),
+        row('Photos',st.photos?'Yes':'No',0),
+        row('Rating',st.vars.map(varName).join(', ')||'Nothing picked',2),
+        row('Path',`${st.walk==='serp'?'Serpentine':'Same direction'} · ${pathText(t,P,st).split(',')[0]}`,3),
+        row('Plots',`${sel.length} of ${P.plots.length}`+(filterDesc(st)!=='All plots'?` · ${filterDesc(st)}`:'')+(st.blind?' · blind':''),4)),
+      !tm.ok?h('div',{class:'err'},'Choose what the days are counted from.'):null);
+  }
+  return out;
+}
+async function createSession(){
+  const t=trial(), st=S.setup, P=parsed(t); const sel=selected(t,P,st);
+  const doc={date:st.date,vars:st.vars.slice(),photos:!!st.photos,walk:st.walk,startRep:st.startRep,startRow:st.startRow,blind:!!st.blind,levels:JSON.parse(JSON.stringify(st.levels||{})),text:st.text||'',
+    timing:st.timing==='dae'?'dae':'daa',refApp:st.timing==='dae'?'':st.refApp,filter:filterDesc(st),plots:sel.map(p=>p.key),ratings:{},pos:0,createdAt:Date.now()};
+  S.busy=true; render();
+  try{ const ref=db.collection(`trials/${S.tid}/sessions`).doc(); await ref.set(doc); S.busy=false; S.idx=0; go('rate',{sid:ref.id}); }
+  catch(e){ S.busy=false; render(); toast(e.code==='invalid_argument'?'Couldn’t start: this account may not have edit access.':'Couldn’t start: '+e.message); }
+}
+
+/* ---------- rating ---------- */
+let noteT=null;
+function rateSteps(s){ const st=s.vars.slice(); if(s.photos) st.push('__photo'); return st; }
+function stepOpen(s,r,x){ return x==='__photo'?!photoOK(s,r):!(r&&r[x]!=null); }
+function firstOpen(s,r){ const i=rateSteps(s).findIndex(x=>stepOpen(s,r,x)); return i<0?0:i; }
+function setIdx(i){ const s=session(); if(!s) return; S.idx=Math.max(0,Math.min(s.plots.length-1,i)); queuePatch(sessPath(s.id),{pos:S.idx}); S.jump=false; S.more=false; S.other=false; S.showTrt=false; S.stepFor=null; render(); window.scrollTo(0,0); }
+function shortVar(v){
+  if(!v) return '?'; if(!v.plant) return v.name||v.code;
+  const PL={lentil:'Lentil',pea:'Pea',kochia:'Kochia',wildoat:'Wild oat',foxtail:'Foxtail',weeds:'Weeds',volunteer:'Volunteer'};
+  const M={control:'control',injury:'injury',cover:'cover'};
+  return `${PL[v.plant]||v.plant} ${M[v.meas]||v.meas}`+(v.pos?` (${v.pos})`:'');
+}
+function orderedVals(v){ const rev=v&&v.meas==='control'; return scaleGroups(v).flatMap(g=>(rev?g.vals.slice().reverse():g.vals).map(x=>({x,tone:g.tone}))); }
+function viewRate(bot){
+  const t=trial(), s=session();
+  if(!t||!s) return h('p',{class:'muted'},S.sessLoaded?'This rating date no longer exists.':'Opening…');
+  const P=parsed(t); const R=ratingsOf(s); const n=s.plots.length;
+  if(S.idx>=n) S.idx=n-1;
+  const key=s.plots[S.idx], pl=P.byKey[key]||{key,v:{}}, r=R[key]||{};
+  const done=s.plots.filter(k=>plotDone(s,R[k])).length;
+  const path=sessPath(s.id);
+  const varsById=Object.fromEntries(t.vars.map(v=>[v.id,v]));
+  const auto=pref.get('auto',true);
+  const steps=rateSteps(s);
+  if(S.stepFor!==s.id+':'+key){ S.stepFor=s.id+':'+key; S.step=firstOpen(s,r); S.other=false; }
+  if(!(S.step<steps.length)) S.step=0;
+  const cur=steps[S.step];
+  const advance=after=>{
+    const nx=steps.findIndex((x,k)=>k>S.step&&stepOpen(s,after,x));
+    const any=steps.findIndex(x=>stepOpen(s,after,x));
+    if(nx>=0||any>=0){ S.step=nx>=0?nx:any; render(); return; }
+    render();
+    if(auto&&S.idx<n-1){ const at=S.idx; setTimeout(()=>{ if(S.view==='rate'&&S.idx===at&&S.sid===s.id) setIdx(at+1); },300); }
+    else if(S.idx===n-1) toast('That was the last plot. Tap Finish.');
+  };
+  const setVal=(vid,v)=>{
+    const wasDone=plotDone(s,r);
+    queuePatch(path,{ratings:{[key]:{[vid]:v,t:Date.now()}}}); S.other=false;
+    if(v==null||wasDone){ render(); return; }
+    advance(Object.assign({},r,{[vid]:v}));
+  };
+  const out=[];
+  if(S.jump){
+    const list=s.plots.map((k,i)=>({k,i,c:plotDone(s,R[k]),p:partial(R[k],s.vars)||!!(R[k]&&(R[k].photos||[]).length)})).filter(x=>!S.missingOnly||!x.c);
+    out.push(h('div',{class:'row'},h('h1',{class:'grow'},'Go to plot'),h('button',{class:'small',onclick:()=>{S.jump=false;render();}},'Close')));
+    out.push(h('label',{class:'check'},h('input',{type:'checkbox',id:'j-missing',checked:S.missingOnly,onchange:e=>{S.missingOnly=e.target.checked;render();}}),'Only plots still to do'));
+    out.push(h('div',{class:'legend'},h('span',null,h('i',{style:'background:var(--accent-soft);border-color:var(--accent)'}),'Done'),h('span',null,h('i',{style:'background:var(--flag-soft);border-color:var(--flag)'}),'Started'),h('span',null,h('i',null),'To do')));
+    out.push(list.length?h('div',{class:'jumpgrid'},list.map(x=>h('button',{class:(x.c?'done':x.p?'part':'')+(x.i===S.idx?' cur':''),onclick:()=>setIdx(x.i)},x.k))):h('p',null,'Every plot is done.'));
+    bot.replaceChildren();
+    return out;
+  }
+  // header
+  out.push(h('div',{class:'progress'},h('i',{style:`width:${Math.round(done/n*100)}%`})));
+  const rv=t.map.rep?pl.v[t.map.rep]:(t.map.group?pl.v[t.map.group]:null); const loc=rv!=null?[`Rep ${rv}`]:[];
+  out.push(h('div',{class:'plothead'},
+    h('div',{class:'plotno'},h('small',null,`Plot · ${S.idx+1} of ${n}`),key),
+    h('div',{class:'muted',style:'text-align:right;font-size:14px;line-height:1.5'},loc.join(' · '),h('br'),timingWords(t,s).replace(/ \(.*\)$/,''))));
+  if(s.blind) out.push(h('span',{class:'muted',style:'font-size:14px'},'Treatment hidden'));
+  else{
+    const tc=t.map.trt||(t.factors||[])[0];
+    const others=(t.factors||[]).filter(c=>c!==tc);
+    out.push(h('button',{class:'trtbtn','aria-expanded':String(!!S.showTrt),disabled:!others.length,onclick:()=>{S.showTrt=!S.showTrt;render();}},
+      tc?`${tc} ${pl.v[tc]??'—'}`:'Treatment',others.length?h('span',{'aria-hidden':'true',style:'font-size:12px'},S.showTrt?' ▲':' ▼'):null));
+    if(S.showTrt) out.push(h('div',{class:'panel',style:'padding:12px;gap:8px'},others.map(c=>h('div',{class:'trt'},h('div',null,h('span',null,c),String(pl.v[c]??'—'))))));
+  }
+  // step chips
+  if(steps.length>1) out.push(h('div',{class:'steps'},steps.map((x,k)=>{
+    const isP=x==='__photo'; const ok=!stepOpen(s,r,x);
+    const val=isP?((r.photos||[]).length?'✓':r.photoSkip?'Skipped':'—'):(r[x]!=null?r[x]:'—');
+    return h('button',{class:'stp'+(k===S.step?' cur':'')+(ok?' done':''),onclick:()=>{S.step=k;S.other=false;render();}},h('span',null,isP?'Photo':shortVar(varsById[x])),h('b',null,val)); })));
+  if(cur==='__photo'){
+    const ids=r.photos||[];
+    const skip=()=>{ queuePatch(path,{ratings:{[key]:{photoSkip:true}}}); advance(Object.assign({},r,{photoSkip:true})); };
+    out.push(h('div',{class:'sec',style:'gap:14px'},
+      h('h1',{class:'q'},`Photo of plot ${key}`),
+      assets?h('label',{class:'btn primary filebtn camera'},S.uploading?`Uploading ${S.uploading}…`:'Take photo',
+          h('input',{type:'file',id:'p-cam',accept:'image/*',capture:'environment',onchange:e=>{ const fs=[...e.target.files]; e.target.value=''; addPhotos(fs,key); }})):
+        h('p',{class:'muted'},'Photos need Editor access to this app.'),
+      ids.length?h('div',{class:'thumbs'},ids.map(id=>h('div',{class:'thumb'},h('img',{src:'/_blob/'+id,alt:`Plot ${key} photo`,loading:'lazy'}),
+        h('button',{'aria-label':'Remove photo',onclick:()=>removePhoto(key,id)},'×')))):null,
+      !ids.length&&assets?(r.photoSkip?h('button',{class:'small',style:'align-self:flex-start',onclick:()=>{queuePatch(path,{ratings:{[key]:{photoSkip:false}}});render();}},'Undo skip'):
+        h('button',{class:'small ghost',style:'align-self:flex-start',onclick:skip},'Skip photo for this plot')):null));
+  } else {
+    const v=varsById[cur]; const val=r[cur]; const c=catOf(v,val);
+    const vals=orderedVals(v); const span=4-(vals.length%4||4)||4;
+    const saveOther=()=>{ const el=document.getElementById('x-other'); const raw=el?el.value.trim():''; if(raw===''){ S.other=false; render(); return; } const x=Number(raw); if(isNaN(x)||x<0||x>100) return toast('Enter a value from 0 to 100.'); setVal(cur,Math.round(x*10)/10); };
+    out.push(h('div',{class:'sec',style:'gap:12px'},
+      h('div',{class:'row',style:'align-items:center'},h('h1',{class:'q grow'},vfriendly(v)),
+        val!=null?h('button',{class:'small ghost',onclick:()=>setVal(cur,null)},'Clear'):null),
+      val!=null?h('span',{class:'cat'+(c?' t-'+c.tone:''),style:'align-self:flex-start'},`${val}%`+(c?` · ${c.label.split(' · ')[0]}`:'')):h('span',{class:'muted',style:'font-size:14px'},'Tap a value (%)'),
+      h('div',{class:'vgrid'},vals.map(({x,tone})=>h('button',{class:'vbtn t-'+tone,'aria-pressed':String(val===x),onclick:()=>setVal(cur,x)},x)),
+        S.other?null:h('button',{class:'vbtn other',style:`grid-column:span ${span}`,onclick:()=>{S.other=true;render();setTimeout(()=>{const e=document.getElementById('x-other');if(e)e.focus();},60);}},'Other…')),
+      S.other?h('div',{class:'row'},
+        h('input',{type:'number',id:'x-other',inputmode:'decimal',min:0,max:100,step:'any',placeholder:'0–100',style:'flex:1;min-width:100px;font-size:20px;min-height:54px',value:val??'',onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();saveOther();}}}),
+        h('button',{class:'primary',onclick:saveOther},'Save'),
+        h('button',{class:'ghost',onclick:()=>{S.other=false;render();}},'Cancel')):null));
+  }
+  // more
+  if(S.more){
+    const pk=S.idx>0?s.plots[S.idx-1]:null, pr=pk?R[pk]:null;
+    out.push(h('div',{class:'panel'},
+      h('div',{class:'row'},h('b',{class:'grow'},'More for plot '+key),h('button',{class:'small ghost',onclick:()=>{S.more=false;render();}},'Close')),
+      h('label',{class:'fld',for:'n-note'},'Note',h('textarea',{id:'n-note',placeholder:'Drift from neighbour, flooded corner',value:r.note||'',
+        oninput:e=>{ const val=e.target.value; clearTimeout(noteT); noteT=setTimeout(()=>queuePatch(path,{ratings:{[key]:{note:val}}}),600); },
+        onblur:e=>{ clearTimeout(noteT); if((r.note||'')!==e.target.value) queuePatch(path,{ratings:{[key]:{note:e.target.value}}}); }})),
+      pr&&partial(pr,s.vars)?h('button',{class:'small',style:'align-self:flex-start',onclick:()=>{ const patch={t:Date.now()}; s.vars.forEach(v=>{ if(pr[v]!=null) patch[v]=pr[v]; }); queuePatch(path,{ratings:{[key]:patch}}); S.stepFor=null; S.more=false; render(); }},`Copy ratings from plot ${pk} (${s.vars.map(v=>pr[v]??'—').join(' / ')})`):null,
+      h('label',{class:'check'},h('input',{type:'checkbox',id:'o-auto',checked:auto,onchange:e=>{pref.set('auto',e.target.checked);}}),'Go to the next plot automatically')));
+  }
+  // bottom nav
+  const nextMissing=()=>{ for(let k=1;k<=n;k++){ const j=(S.idx+k)%n; if(!plotDone(s,R[s.plots[j]])) return j; } return -1; };
+  const needPhoto=()=>{ if(photoOK(s,r)) return false; S.step=steps.indexOf('__photo'); render(); toast(`Take a photo of plot ${key} first, or skip it.`); return true; };
+  const last=S.idx===n-1;
+  bot.replaceChildren(h('div',{class:'bottom'},h('div',{class:'top-in'},
+    h('button',{disabled:S.idx===0,onclick:()=>setIdx(S.idx-1),'aria-label':'Previous plot',style:'flex:0.7'},'←'),
+    h('button',{onclick:()=>{S.jump=true;render();window.scrollTo(0,0);}},'Plots'),
+    h('button',{'aria-pressed':String(!!S.more),onclick:()=>{S.more=!S.more;render();if(S.more)setTimeout(()=>window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'}),30);}},r.note?'More •':'More'),
+    last?h('button',{class:'primary',style:'flex:1.4',onclick:()=>{ if(needPhoto()) return; const m=nextMissing(); if(m>=0){ toast(`${n-done} plot${n-done===1?'':'s'} still to do. Jumped to plot ${s.plots[m]}.`); setIdx(m);} else { toast('All plots rated'); go('trial'); } }},'Finish'):
+      h('button',{class:'primary',style:'flex:1.4',onclick:()=>{ if(needPhoto()) return; setIdx(S.idx+1); },'aria-label':'Next plot'},'Next →'))));
+  return out;
+}
+async function shrink(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('This photo format can’t be read'));i.src=url;});
+    const sc=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+    const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*sc); c.height=Math.round(img.naturalHeight*sc);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Couldn’t process the photo')),'image/jpeg',0.82));
+  } finally { URL.revokeObjectURL(url); }
+}
+async function addPhotos(files,key){
+  const s=session(); if(!s||!assets) return;
+  for(const f of files){
+    S.uploading++; render();
+    try{ const blob=await shrink(f); const res=await assets.upload(blob,{type:'image/jpeg'});
+      const cur=(((ratingsOf(s)[key])||{}).photos||[]).slice(); cur.push(res.id);
+      const before=ratingsOf(s)[key]||{}; const wasDone=plotDone(s,before);
+      queuePatch(sessPath(s.id),{ratings:{[key]:{photos:cur}}});
+      const n=s.plots.length, at=s.plots.indexOf(key);
+      if(pref.get('auto',true)&&!wasDone&&plotDone(s,Object.assign({},before,{photos:cur}))&&S.view==='rate'&&S.sid===s.id&&s.plots[S.idx]===key&&at<n-1){ setTimeout(()=>{ if(S.view==='rate'&&S.sid===s.id&&S.idx===at) setIdx(at+1); },600); }
+    }catch(e){ toast(e.code==='quota_or_state'?'Photo storage is full. Download and delete old photos to free space.':e.code==='too_large'?'That photo is too large.':'Photo not saved: '+(e.message||e.code)); }
+    finally{ S.uploading--; render(); }
+  }
+}
+async function removePhoto(key,id){
+  const s=session(); if(!s) return;
+  const cur=((((ratingsOf(s))[key])||{}).photos||[]).filter(x=>x!==id);
+  queuePatch(sessPath(s.id),{ratings:{[key]:{photos:cur}}}); render();
+  try{ if(assets) await assets.delete(id); }catch(e){}
+}
+
+/* ---------- data collection days (counts and heights) ---------- */
+const CROPS=[['lentil','Lentil'],['pea','Field pea']];
+const WEEDS=[['kochia','Kochia'],['wildoat','Wild oat'],['foxtail','Green foxtail'],['volunteer','Volunteer crop'],['weeds','Other weeds']];
+const QUADS=[['025m2','0.25 m²'],['05m2','0.5 m²'],['m2','1 m²']];
+const ROWLEN=[['1m','1 m'],['50cm','50 cm']];
+const POSNAME={front:'Front quadrat',back:'Back quadrat',plot:'Quadrat'};
+const TASKS=[['crop','Crop counts'],['weeds','Weed counts'],['heights','Plant heights']];
+const taskName=k=>(TASKS.find(x=>x[0]===k)||[0,k])[1];
+const COLL_STEPS=['Today','Date','Crew','Plots','Review'];
+S.entries={}; const entUnsub={};
+function myId(){ let id=pref.get('pid',null); if(!id){ id='p'+Date.now().toString(36)+uid().slice(0,4); pref.set('pid',id); } return id; }
+const entPath=(sid,pid)=>`trials/${S.tid}/sessions/${sid}/entries/${pid}`;
+const isCount=s=>s&&s.type==='counts';
+const ratingSessions=()=>sortedSessions().filter(s=>!isCount(s));
+const weedName=c=>(WEEDS.find(w=>w[0]===c)||[0,c])[1];
+const cropName=c=>(CROPS.find(w=>w[0]===c)||[0,c])[1];
+const lenName=c=>(ROWLEN.find(x=>x[0]===c)||[0,c])[1];
+const quadName=c=>(QUADS.find(x=>x[0]===c)||[0,c])[1];
+function sessTasks(s){ if(s.tasks) return s.tasks; const o=[]; if(s.crop&&s.crop.plant&&s.crop.rows>0) o.push('crop'); if(s.quad&&(s.quad.positions||[]).length) o.push('weeds'); return o; }
+function planOf(t){ return t.plan||{}; }
+function watchEntries(){
+  const want=new Set(S.sessions.filter(isCount).map(s=>s.id));
+  for(const sid of Object.keys(entUnsub)) if(!want.has(sid)){ entUnsub[sid](); delete entUnsub[sid]; delete S.entries[sid]; }
+  for(const sid of want) if(!entUnsub[sid]){
+    S.entries[sid]={};
+    entUnsub[sid]=db.collection(`trials/${S.tid}/sessions/${sid}/entries`).onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]=d.data()); S.entries[sid]=o; softRender(); },()=>{});
+  }
+}
+function stopEntries(){ for(const k of Object.keys(entUnsub)){ entUnsub[k](); delete entUnsub[k]; } S.entries={}; }
+function entriesOf(sid){
+  const E=JSON.parse(JSON.stringify(S.entries[sid]||{})); const p=entPath(sid,myId());
+  const extra={}; if(W.inflight&&W.inflight.path===p) deepMerge(extra,W.inflight.patch); const pp=W.pending.get(p); if(pp) deepMerge(extra,pp);
+  if(Object.keys(extra).length) E[myId()]=deepMerge(E[myId()]||{},extra);
+  return E;
+}
+const areaTask=a=>a==='crop'?'crop':a==='height'?'heights':'weeds';
+function areaList(s,tasks){
+  const T=sessTasks(s).filter(x=>!tasks||tasks.includes(x)); const a=[];
+  if(T.includes('crop')) a.push('crop');
+  if(T.includes('weeds')) (s.quad.positions||[]).forEach(p=>a.push(p));
+  if(T.includes('heights')) a.push('height');
+  return a;
+}
+function areaFields(s,a){ return a==='crop'?Array.from({length:s.crop.rows},(_,i)=>'r'+(i+1)):a==='height'?Array.from({length:s.heights.n},(_,i)=>'h'+(i+1)):(s.weeds||[]); }
+function fieldsFor(s,tasks){ return areaList(s,tasks).flatMap(a=>areaFields(s,a).map(f=>a+'.'+f)); }
+function plotState(s,E,key){
+  const fields={}, who=new Set(), notes=[];
+  for(const [pid,e] of Object.entries(E)){
+    const c=e&&e.counts&&e.counts[key]; if(!c) continue; const t=c.t||0; let any=false;
+    for(const [a,obj] of Object.entries(c)){ if(a==='t'||a==='note'||!obj||typeof obj!=='object') continue;
+      for(const [f,v] of Object.entries(obj)){ if(v==null) continue; any=true; const k=a+'.'+f; if(!fields[k]||fields[k].t<=t) fields[k]={v,t,pid}; } }
+    if(c.note&&c.note.trim()) notes.push(c.note.trim());
+    if(any) who.add(pid);
+  }
+  const req=fieldsFor(s); const n=req.filter(k=>fields[k]).length;
+  return {fields,who:[...who],done:req.length>0&&n===req.length,started:n>0,notes};
+}
+const initials=name=>String(name||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,3).toUpperCase()||'?';
+
+/* season plan (trial settings + import) */
+function planFields(d){
+  const pl=d.plan||(d.plan={});
+  const card=(key,title,sub,body,make)=>h('div',{class:'panel'},
+    h('div',{class:'row'},h('div',{class:'grow sec',style:'gap:0'},h('b',null,title),h('span',{class:'muted',style:'font-size:14px'},pl[key]?sub():'Not collected this season')),
+      h('button',{class:'small'+(pl[key]?' ghost':''),onclick:()=>{ if(pl[key]) delete pl[key]; else pl[key]=make(); render(); }},pl[key]?'Remove':'Add')),
+    pl[key]?body():null);
+  return h('div',{class:'sec',style:'gap:10px'},
+    card('crop','Crop counts',()=>`${cropName(pl.crop.plant)} · ${pl.crop.rows} × ${lenName(pl.crop.len)} rows`,()=>h('div',{class:'sec',style:'gap:8px'},
+        h('div',{class:'chips'},CROPS.map(([c,l])=>h('button',{class:'chip','aria-pressed':String(pl.crop.plant===c),onclick:()=>{pl.crop.plant=c;render();}},l))),
+        h('div',{class:'grid2'},
+          h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Rows per plot'),seg('pl-rows',pl.crop.rows,[[1,'1'],[2,'2'],[3,'3'],[4,'4']],v=>{pl.crop.rows=v;render();})),
+          h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Row length'),seg('pl-len',pl.crop.len,ROWLEN,v=>{pl.crop.len=v;render();})))),
+      ()=>({plant:'lentil',rows:2,len:'1m'})),
+    card('weeds','Weed counts',()=>`${pl.weeds.species.map(weedName).join(', ')||'No species'} · ${pl.weeds.positions.map(p=>p==='plot'?'one':p).join(' and ')} ${quadName(pl.weeds.size)}`,()=>h('div',{class:'sec',style:'gap:8px'},
+        h('span',{class:'flabel'},'Species'),
+        h('div',{class:'chips'},WEEDS.map(([c,l])=>{ const on=pl.weeds.species.includes(c); return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>{ pl.weeds.species=on?pl.weeds.species.filter(x=>x!==c):WEEDS.map(w=>w[0]).filter(x=>x===c||pl.weeds.species.includes(x)); render(); }},l); })),
+        h('span',{class:'flabel'},'Quadrats'),
+        h('div',{class:'chips'},[['front','Front'],['back','Back'],['plot','One per plot']].map(([p,l])=>{ const on=pl.weeds.positions.includes(p); return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>{ pl.weeds.positions=on?pl.weeds.positions.filter(x=>x!==p):['front','back','plot'].filter(x=>x===p||pl.weeds.positions.includes(x)); render(); }},l); })),
+        seg('pl-size',pl.weeds.size,QUADS,v=>{pl.weeds.size=v;render();})),
+      ()=>({species:['kochia'],positions:['front','back'],size:'025m2'})),
+    card('heights','Plant heights',()=>`${cropName(pl.heights.plant)} · ${pl.heights.n} plants per plot · cm`,()=>h('div',{class:'sec',style:'gap:8px'},
+        h('div',{class:'chips'},CROPS.map(([c,l])=>h('button',{class:'chip','aria-pressed':String(pl.heights.plant===c),onclick:()=>{pl.heights.plant=c;render();}},l))),
+        h('span',{class:'flabel'},'Plants measured per plot'),
+        seg('pl-hn',pl.heights.n,[[3,'3'],[5,'5'],[10,'10']],v=>{pl.heights.n=v;render();})),
+      ()=>({plant:'lentil',n:5})));
+}
+function planProblems(pl){
+  if(pl.weeds&&(!pl.weeds.species.length||!pl.weeds.positions.length)) return 'Weed counts need at least one species and one quadrat.';
+  return '';
+}
+
+/* one button: start data collection */
+function startCollection(){
+  const t=trial(); const pl=planOf(t); const last=sortedSessions().filter(isCount).slice(-1)[0];
+  const avail=TASKS.map(x=>x[0]).filter(k=>pl[k]);
+  const st={step:0,kind:null,tasks:last?sessTasks(last).filter(k=>avail.includes(k)):avail.slice(),date:todayISO(),timing:last?last.timing||'dae':'dae',refApp:'',
+    crew:last&&last.handout&&last.handout!=='solo'?'crew':'solo',handout:last&&last.handout&&last.handout!=='solo'?last.handout:'free',
+    walk:pref.get('walk','serp'),startRep:pref.get('startRep','first'),startRow:pref.get('startRow','low'),levels:{},text:'',open:{}};
+  if(st.timing==='daa'||!t.emergence){ const a=refAppFor(t,{date:st.date}); if(a){ st.timing='daa'; st.refApp=a.id; } }
+  S.coll=st; go('collect');
+}
+function plotsPicker(t,P,st,out){
+  const sel=selected(t,P,st); const facs=(t.factors||[]).filter(c=>P.headers.includes(c));
+  const anyF=Object.values(st.levels).some(v=>v.length)||(st.text||'').trim();
+  out.push(h('h1',null,'Which plots?'),
+    h('p',{class:'bigcount',id:'sel-count'},`${sel.length} of ${P.plots.length} plots`),
+    anyF?h('button',{class:'small',style:'align-self:flex-start',onclick:()=>{st.levels={};st.text='';render();}},'Use all plots'):h('p',{class:'muted'},'All plots are selected. Narrow it down below if you need to.'),
+    h('div',{class:'sec',style:'gap:8px'},facs.map(col=>{ const lv=P.levels(col); const cur=st.levels[col]||[]; if(lv.length>60) return null;
+      return h('details',{class:'more',open:!!st.open[col],ontoggle:e=>{st.open[col]=e.target.open;}},
+        h('summary',null,h('span',null,col),h('span',{class:'muted',style:'font-weight:400;font-size:14px;margin-left:auto;padding-left:8px;text-align:right'},cur.length?cur.join(', '):'All')),
+        h('div',{class:'chips',style:'margin-top:10px'},lv.map(v=>{ const on=cur.includes(v); return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>{ st.levels[col]=on?cur.filter(x=>x!==v):[...cur,v]; render(); }},v); }))); })));
+  return sel;
+}
+function taskSummary(pl,k){
+  if(k==='crop') return `${cropName(pl.crop.plant)}, ${pl.crop.rows} × ${lenName(pl.crop.len)} rows`;
+  if(k==='weeds') return `${pl.weeds.species.map(weedName).join(', ')} in ${pl.weeds.positions.map(p=>p==='plot'?'one':p).join(' and ')} ${quadName(pl.weeds.size)} quadrats`;
+  if(k==='heights') return `${cropName(pl.heights.plant)}, ${pl.heights.n} plants, cm`;
+  return '';
+}
+function viewCollect(bot){
+  const t=trial(), st=S.coll; if(!t||!st) return h('p',null,'Loading…');
+  const P=parsed(t); const pl=planOf(t); const sel=selected(t,P,st); const tm=setupTiming(t,st);
+  const i=st.step||0; const step=n=>{ st.step=n; render(); window.scrollTo(0,0); };
+  const out=[wizTop(COLL_STEPS,i)];
+  const checks=[()=>!st.tasks.length?'Pick what you’re collecting today.':'',()=>!st.date?'Enter the date.':!tm.ok?'Choose what the days are counted from.':'',()=>'',()=>!sel.length?'No plots match. Widen the selection.':''];
+  const next=()=>{ const why=i<checks.length?checks[i]():''; if(why) return toast(why); if(i<COLL_STEPS.length-1) step(i+1); else { for(let k=0;k<checks.length;k++){ const w=checks[k](); if(w){ toast(w); return step(k); } } if(!S.busy) createCountSession(); } };
+  wizBar(bot,()=>{ if(i===0) go('trial'); else step(i-1); },next,i===COLL_STEPS.length-1?(S.busy?'Starting…':'Start collection'):'Next');
+  if(i===0){
+    out.push(h('h1',null,'What are you collecting today?'),
+      choice('k-ratings',false,'Visual ratings',t.vars.length?`${t.vars.length} variable${t.vars.length===1?'':'s'} · one rater, on its own day`:'No rating variables set up',()=>startSetup(),!t.vars.length),
+      h('span',{class:'flabel',style:'margin-top:8px'},'Counts and measurements (pick one or more)'),
+      TASKS.map(([k,l])=>{ const on=st.tasks.includes(k);
+        return choice('k-'+k,on,l,pl[k]?taskSummary(pl,k):'Not in the season plan yet',()=>{ st.tasks=on?st.tasks.filter(x=>x!==k):TASKS.map(x=>x[0]).filter(x=>x===k||st.tasks.includes(x)); render(); },!pl[k]); }),
+      h('button',{class:'small ghost',style:'align-self:flex-start;color:var(--accent)',onclick:()=>openSettings()},'Change the season plan'));
+  }
+  if(i===1){
+    const apps=t.apps||[]; const n0=days(t.emergence,st.date);
+    out.push(h('h1',null,'Date'),
+      h('label',{class:'fld',for:'k-date'},'Date',h('input',{type:'date',id:'k-date',value:st.date,onchange:e=>{st.date=e.target.value;render();}})),
+      h('span',{class:'flabel'},'Count days from'),
+      choice('k-dae',st.timing==='dae','Crop emergence',!t.emergence?'No emergence date entered':n0<0?'Before emergence':`${n0} days after emergence`,()=>{st.timing='dae';render();},!t.emergence||n0<0),
+      apps.map(a=>{ const n=days(a.date,st.date); return choice('k-app-'+a.id,st.timing==='daa'&&st.refApp===a.id,a.name,!a.date?'No date entered':n<0?'Applied after this date':`${n} days after application`,()=>{st.timing='daa';st.refApp=a.id;render();},!a.date||n<0); }));
+  }
+  if(i===2){
+    const gl=P.levels(t.map.group||t.map.rep||'');
+    out.push(h('h1',null,'Who’s collecting?'),
+      choice('k-solo',st.crew==='solo','Just me','You collect every plot in walking order',()=>{st.crew='solo';render();}),
+      choice('k-crew',st.crew==='crew','A crew','Others join from the trial page on their own phones',()=>{st.crew='crew';render();}),
+      st.crew==='crew'?h('div',{class:'sec',style:'gap:8px'},h('span',{class:'flabel'},'Handing out plots'),
+        seg('k-hand',st.handout,[['free','Free pick'],['reps','Assigned reps']],v=>{st.handout=v;render();}),
+        h('p',{class:'muted',style:'font-size:14px'},st.handout==='free'?'Next plot sends each person to a plot nobody has started.':'Each person picks their reps when they join.')):null,
+      h('span',{class:'flabel'},'Walking order'),
+      seg('k-walk',st.walk,[['serp','Serpentine'],['same','Same direction']],v=>{st.walk=v;pref.set('walk',v);render();}),
+      gl.length?h('div',{class:'grid2'},
+        h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Start in rep'),seg('k-rep',st.startRep,[['first',`Rep ${gl[0]}`],['last',`Rep ${gl[gl.length-1]}`]],v=>{st.startRep=v;render();})),
+        h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Start at'),seg('k-row',st.startRow,[['low','First plot'],['high','Last plot']],v=>{st.startRow=v;render();}))):null,
+      h('p',{class:'pathline'},pathText(t,P,st)+' …'));
+  }
+  if(i===3) plotsPicker(t,P,st,out);
+  if(i===4){
+    const row=(label,val,to)=>h('button',{class:'sumrow',onclick:()=>step(to)},h('span',null,label),h('b',null,val),h('i',{'aria-hidden':'true'},'Change'));
+    out.push(h('h1',null,'Ready to start'),
+      h('div',{class:'panel',style:'gap:0;padding-block:4px'},
+        row('Collecting',st.tasks.map(k=>`${taskName(k)}: ${taskSummary(pl,k)}`).join('; '),0),
+        row('Date',`${niceDate(st.date)} · ${tm.label}`,1),
+        row('Crew',st.crew==='solo'?'Just me':`A crew · ${st.handout==='free'?'free pick':'assigned reps'}`,2),
+        row('Plots',`${sel.length} of ${P.plots.length}`+(filterDesc(st)!=='All plots'?` · ${filterDesc(st)}`:''),3)),
+      h('p',{class:'muted'},st.crew==='crew'?'Next you’ll enter your name and tasks. Others then tap Join on the trial page.':'Next you’ll enter your name, then start.'));
+  }
+  return out;
+}
+async function createCountSession(){
+  const t=trial(), st=S.coll, P=parsed(t), pl=planOf(t); const sel=selected(t,P,st); const T=st.tasks;
+  const doc={type:'counts',tasks:T.slice(),date:st.date,timing:st.timing,refApp:st.timing==='dae'?'':st.refApp,
+    crop:T.includes('crop')?{...pl.crop}:{plant:'',rows:0,len:'1m'},
+    weeds:T.includes('weeds')?pl.weeds.species.slice():[],quad:T.includes('weeds')?{size:pl.weeds.size,positions:pl.weeds.positions.slice()}:{size:'',positions:[]},
+    heights:T.includes('heights')?{...pl.heights}:null,
+    handout:st.crew==='solo'?'solo':st.handout,walk:st.walk,startRep:st.startRep,startRow:st.startRow,levels:JSON.parse(JSON.stringify(st.levels)),text:st.text||'',filter:filterDesc(st),
+    plots:sel.map(p=>p.key),lead:myId(),closed:false,createdAt:Date.now()};
+  S.busy=true; render();
+  try{ const ref=db.collection(`trials/${S.tid}/sessions`).doc(); await ref.set(doc); S.busy=false; S.cplot=null; S.join=null; go('cjoin',{sid:ref.id}); }
+  catch(e){ S.busy=false; render(); toast(e.code==='invalid_argument'?'Couldn’t start: this account may not have edit access.':'Couldn’t start: '+e.message); }
+}
+
+/* join: name, tasks, reps */
+function viewJoin(bot){
+  const t=trial(), s=session(); if(!t||!s) return h('p',{class:'muted'},'Opening…');
+  const P=parsed(t); const E=entriesOf(s.id); const mine=E[myId()]; const T=sessTasks(s);
+  const J=S.join&&S.join.sid===s.id?S.join:(S.join={sid:s.id,name:(mine&&mine.name)||pref.get('recorder',''),tasks:(mine&&mine.tasks)||T.slice(),reps:(mine&&mine.reps)||[]});
+  const repCol=t.map.rep||t.map.group; const reps=repCol?[...new Set(s.plots.map(k=>P.byKey[k]&&String(P.byKey[k].v[repCol]??'')))].filter(Boolean).sort(cmp):[];
+  const others=Object.entries(E).filter(([pid])=>pid!==myId());
+  const taken={}; for(const [,e] of others) (e.reps||[]).forEach(r=>(taken[r]=taken[r]||[]).push(e.name));
+  const start=async()=>{
+    const name=J.name.trim(); if(!name) return toast('Enter your name or initials.');
+    if(!J.tasks.length) return toast('Pick at least one task.');
+    if(s.handout==='reps'&&reps.length&&!J.reps.length) return toast('Pick the reps you’re doing.');
+    pref.set('recorder',name); S.busy=true; render();
+    try{
+      const p=entPath(s.id,myId());
+      if(S.entries[s.id]&&S.entries[s.id][myId()]) queuePatch(p,{name,tasks:J.tasks,reps:J.reps});
+      else { const d0={name,tasks:J.tasks,reps:J.reps,joinedAt:Date.now(),counts:{}}; await db.doc(p).set(d0); S.entries[s.id]=S.entries[s.id]||{}; S.entries[s.id][myId()]=d0; }
+      S.busy=false; S.cplot=null; go('count');
+    }catch(e){ S.busy=false; render(); toast('Couldn’t join: '+(e.code==='invalid_argument'?'this account may not have edit access.':e.message)); }
+  };
+  const rejoin=others.filter(([,e])=>e.name);
+  bot.replaceChildren(h('div',{class:'bottom'},h('div',{class:'top-in'},h('button',{class:'primary',onclick:start},S.busy?'Joining…':(mine?'Continue':'Start')))));
+  return [h('h1',null,mine?'Your details':(s.lead===myId()?'You’re collecting too':'Join this collection')),
+    h('p',{class:'muted'},`${niceDate(s.date)} · ${timingWords(t,s)} · ${s.plots.length} plots`),
+    h('label',{class:'fld',for:'j-name'},'Your name or initials',h('input',{type:'text',id:'j-name',value:J.name,autocomplete:'name',oninput:e=>{J.name=e.target.value;}})),
+    T.length>1?h('div',{class:'sec',style:'gap:8px'},h('span',{class:'flabel'},'What you’re doing'),
+      T.map(k=>{ const on=J.tasks.includes(k); const by=others.filter(([,e])=>(e.tasks||[]).includes(k)).map(([,e])=>e.name);
+        return choice('j-task-'+k,on,taskName(k),by.length?`Also: ${by.join(', ')}`:null,()=>{ J.tasks=on?J.tasks.filter(x=>x!==k):T.filter(x=>x===k||J.tasks.includes(x)); render(); }); })):null,
+    s.handout==='reps'&&reps.length?h('div',{class:'sec',style:'gap:8px'},h('span',{class:'flabel'},'Your reps'),
+      reps.map(r=>{ const on=J.reps.includes(r); return choice('j-rep-'+r,on,`Rep ${r}`,taken[r]?`Also: ${taken[r].join(', ')}`:null,()=>{ J.reps=on?J.reps.filter(x=>x!==r):[...J.reps,r].sort(cmp); render(); }); })):null,
+    s.handout==='free'?h('p',{class:'muted'},'Free pick: the app sends you to the next plot nobody has started.'):null];
+}
+
+/* collecting */
+function myTasks(s,E){ const m=E[myId()]; return (m&&m.tasks&&m.tasks.length)?m.tasks:sessTasks(s); }
+function myPlots(t,P,s,E){
+  if(s.handout!=='reps') return s.plots;
+  const mine=E[myId()]; const reps=(mine&&mine.reps)||[]; const repCol=t.map.rep||t.map.group;
+  if(!reps.length||!repCol) return s.plots;
+  return s.plots.filter(k=>P.byKey[k]&&reps.includes(String(P.byKey[k].v[repCol]??'')));
+}
+function nextPlotFor(t,P,s,E,fromKey){
+  const list=myPlots(t,P,s,E); const start=fromKey?list.indexOf(fromKey)+1:0;
+  const order=[...list.slice(start),...list.slice(0,start)]; const mf=fieldsFor(s,myTasks(s,E)); const me=myId();
+  const open=k=>{ const x=plotState(s,E,k); return {todo:mf.some(f=>!x.fields[f]),other:mf.some(f=>x.fields[f]&&x.fields[f].pid!==me)}; };
+  return order.find(k=>{ const o=open(k); return o.todo&&!o.other; })||order.find(k=>open(k).todo)||null;
+}
+function counter(id,label,val,onset){
+  return h('div',{class:'counter'},
+    h('span',{class:'clab'},label),
+    h('button',{class:'cbtn','aria-label':`One fewer, ${label}`,onclick:()=>onset(Math.max(0,(val||0)-1))},'−'),
+    h('input',{type:'number',inputmode:'numeric',id,class:'cval',min:0,step:1,value:val??'',placeholder:'–','aria-label':label,
+      onchange:e=>{ const raw=e.target.value.trim(); if(raw==='') return onset(null); const x=Number(raw); if(!Number.isInteger(x)||x<0){ toast('Enter a whole number.'); e.target.value=val??''; return; } onset(x); }}),
+    h('button',{class:'cbtn plus','aria-label':`One more, ${label}`,onclick:()=>onset(val==null?1:val+1)},'+'));
+}
+function heightRow(id,label,val,onset){
+  return h('label',{class:'hrow',for:id},h('span',{class:'clab'},label),
+    h('input',{type:'number',inputmode:'decimal',id,class:'cval',min:0,step:'any',value:val??'',placeholder:'–',enterkeyhint:'next',
+      onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); const all=[...document.querySelectorAll('.hrow input')]; const n=all[all.indexOf(e.target)+1]; if(n) n.focus(); else e.target.blur(); } },
+      onchange:e=>{ const raw=e.target.value.trim(); if(raw==='') return onset(null); const x=Number(raw); if(isNaN(x)||x<0||x>400){ toast('Enter a height in cm.'); e.target.value=val??''; return; } onset(Math.round(x*10)/10); }}),
+    h('span',{class:'muted'},'cm'));
+}
+function areaTitle(s,a){ return a==='crop'?'Crop rows':a==='height'?'Heights':POSNAME[a]; }
+function viewCount(bot){
+  const t=trial(), s=session();
+  if(!t||!s) return h('p',{class:'muted'},S.sessLoaded?'This collection no longer exists.':'Opening…');
+  const P=parsed(t); const E=entriesOf(s.id); const me=myId();
+  if(!E[me]){ S.view='cjoin'; return viewJoin(bot); }
+  const total=s.plots.length; const states=Object.fromEntries(s.plots.map(k=>[k,plotState(s,E,k)]));
+  const doneN=s.plots.filter(k=>states[k].done).length;
+  const nameOf=pid=>(E[pid]&&E[pid].name)||'Someone';
+  const areas=areaList(s,myTasks(s,E));
+  if(!S.cplot||!s.plots.includes(S.cplot)){ S.cplot=nextPlotFor(t,P,s,E,null)||s.plots[0]; S.cstepFor=null; }
+  const key=S.cplot, pl=P.byKey[key]||{key,v:{}}, ps=states[key];
+  const path=entPath(s.id,me);
+  if(S.cstepFor!==key){ S.cstepFor=key; const k=areas.findIndex(a=>areaFields(s,a).some(f=>!ps.fields[a+'.'+f])); S.cstep=k<0?0:k; S.warned=null; }
+  const area=areas[S.cstep]||areas[0];
+  const val=f=>{ const x=ps.fields[area+'.'+f]; return x?x.v:null; };
+  const setF=(f,v)=>{ queuePatch(path,{counts:{[key]:{[area]:{[f]:v},t:Date.now()}}}); render(); };
+  const goPlot=k=>{ S.cplot=k; S.cstepFor=null; S.jump=false; S.crew=false; S.more=false; render(); window.scrollTo(0,0); };
+  const out=[];
+  if(S.jump){
+    out.push(h('div',{class:'row'},h('h1',{class:'grow'},'Plots'),h('button',{class:'small',onclick:()=>{S.jump=false;render();}},'Close')),
+      h('div',{class:'legend'},h('span',null,h('i',{style:'background:var(--accent-soft);border-color:var(--accent)'}),'Done'),h('span',null,h('i',{style:'background:var(--flag-soft);border-color:var(--flag)'}),'Started (initials)'),h('span',null,h('i',null),'Open')),
+      h('div',{class:'jumpgrid'},s.plots.map(k=>{ const x=states[k]; const ini=x.who.filter(p=>p!==me).map(p=>initials(nameOf(p))).join(' ');
+        return h('button',{class:(x.done?'done':x.started?'part':'')+(k===key?' cur':''),style:'flex-direction:column;gap:0;line-height:1.1',onclick:()=>goPlot(k)},k,ini?h('small',{style:'font-size:10px;font-family:var(--f-ui)'},ini):null); })));
+    bot.replaceChildren(); return out;
+  }
+  if(S.crew){
+    const rows=Object.entries(E).map(([pid,e])=>{ const n=s.plots.filter(k=>states[k].who.includes(pid)).length; return {pid,name:e.name||'?',reps:e.reps||[],tasks:e.tasks||[],n}; }).sort((a,b)=>b.n-a.n);
+    const armed=S.armed==='finish';
+    out.push(h('div',{class:'row'},h('h1',{class:'grow'},'Crew'),h('button',{class:'small',onclick:()=>{S.crew=false;render();}},'Close')),
+      h('p',{class:'bigcount'},`${doneN} of ${total} plots done`),
+      h('div',{class:'panel',style:'gap:0;padding-block:4px'},rows.map(r=>h('div',{class:'kv'},
+        h('span',null,h('b',{style:'color:var(--ink)'},r.name+(r.pid===me?' (you)':'')),h('br'),r.tasks.map(taskName).join(', ')+(s.handout==='reps'&&r.reps.length?` · Rep ${r.reps.join(', ')}`:'')),
+        h('b',null,`${r.n} plot${r.n===1?'':'s'}`)))),
+      s.handout!=='solo'?h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Handing out plots'),
+        seg('crew-mode',s.handout,[['free','Free pick'],['reps','Assigned reps']],v=>{ queuePatch(sessPath(s.id),{handout:v}); if(v==='reps') go('cjoin'); else render(); })):null,
+      h('button',{class:'small',style:'align-self:flex-start',onclick:()=>{S.crew=false;go('cjoin');}},'Change my name, tasks or reps'),
+      h('button',{class:'danger'+(armed?' armed':''),onclick:()=>{ if(!armed){ S.armed='finish'; render(); return; } S.armed=null; s.closed=true; queuePatch(sessPath(s.id),{closed:true,closedAt:Date.now()}); toast('Collection finished'); go('trial'); }},armed?'Tap again to finish for everyone':'Finish collection'));
+    bot.replaceChildren(); return out;
+  }
+  if(s.closed) out.push(h('div',{class:'note'},'This collection is finished. You can still correct entries.'));
+  out.push(h('div',{class:'progress'},h('i',{style:`width:${Math.round(doneN/total*100)}%`})));
+  const repCol=t.map.rep||t.map.group; const rv=repCol?pl.v[repCol]:null;
+  out.push(h('div',{class:'plothead'},
+    h('div',{class:'plotno'},h('small',null,`Plot · ${doneN} of ${total} done`),key),
+    h('div',{class:'muted',style:'text-align:right;font-size:14px;line-height:1.5'},rv!=null?`Rep ${rv}`:'',h('br'),timingWords(t,s).replace(/ \(.*\)$/,''))));
+  const mf=fieldsFor(s,myTasks(s,E));
+  const others=[...new Set(mf.map(f=>ps.fields[f]).filter(x=>x&&x.pid!==me).map(x=>x.pid))];
+  if(others.length) out.push(h('div',{class:'note'},`${others.map(nameOf).join(', ')} already entered some of these here. Your entries are kept too.`));
+  if(areas.length>1) out.push(h('div',{class:'steps'},areas.map((a,k)=>{ const fs=areaFields(s,a); const n=fs.filter(f=>ps.fields[a+'.'+f]).length;
+    return h('button',{class:'stp'+(k===S.cstep?' cur':'')+(n===fs.length?' done':''),onclick:()=>{S.cstep=k;S.warned=null;render();}},h('span',null,areaTitle(s,a)),h('b',null,n===fs.length?'✓':n?`${n}/${fs.length}`:'—')); })));
+  const fs=areaFields(s,area); const vs=fs.map(val); const all=vs.every(v=>v!=null); const avg=all?Math.round(vs.reduce((a,b)=>a+b,0)/vs.length*100)/100:null;
+  if(area==='crop'){
+    out.push(h('div',{class:'sec',style:'gap:12px'},
+      h('h1',{class:'q'},`${cropName(s.crop.plant)} plants per ${lenName(s.crop.len)} row`),
+      fs.map((f,k)=>counter('cnt-'+f,`Row ${k+1}`,val(f),v=>setF(f,v))),
+      h('p',{class:'avgline'},all?`Average ${avg}`:'Average shows once every row is counted')));
+  } else if(area==='height'){
+    out.push(h('div',{class:'sec',style:'gap:12px'},
+      h('h1',{class:'q'},`${cropName(s.heights.plant)} height`),
+      h('div',{class:'sec',style:'gap:0'},fs.map((f,k)=>heightRow('ht-'+f,`Plant ${k+1}`,val(f),v=>setF(f,v)))),
+      h('p',{class:'avgline'},all?`Average ${avg} cm`:'Average shows once every plant is measured')));
+  } else {
+    out.push(h('div',{class:'sec',style:'gap:12px'},
+      h('div',{class:'row',style:'align-items:center'},h('h1',{class:'q grow'},`${POSNAME[area]} (${quadName(s.quad.size)})`),
+        h('button',{class:'small',onclick:()=>{ const o={}; fs.forEach(f=>o[f]=0); queuePatch(path,{counts:{[key]:{[area]:o,t:Date.now()}}}); render(); }},'No weeds')),
+      fs.map(f=>counter('cnt-'+area+'-'+f,weedName(f),val(f),v=>setF(f,v)))));
+  }
+  if(S.more){
+    const myNote=(((E[me].counts||{})[key])||{}).note||'';
+    out.push(h('div',{class:'panel'},
+      h('div',{class:'row'},h('b',{class:'grow'},'Note for plot '+key),h('button',{class:'small ghost',onclick:()=>{S.more=false;render();}},'Close')),
+      h('textarea',{id:'c-note','aria-label':'Note',placeholder:'Flooded corner, quadrat moved',value:myNote,
+        onblur:e=>{ if(myNote!==e.target.value) queuePatch(path,{counts:{[key]:{note:e.target.value,t:Date.now()}}}); }})));
+  }
+  const mine=myPlots(t,P,s,E);
+  const advance=()=>{
+    const blank=fs.filter(f=>!ps.fields[area+'.'+f]);
+    if(blank.length&&S.warned!==key+':'+area){ S.warned=key+':'+area; return toast(`${areaTitle(s,area)} isn’t finished. Tap Next again to leave it blank.`); }
+    S.warned=null;
+    if(S.cstep<areas.length-1){ S.cstep++; render(); window.scrollTo(0,0); return; }
+    const nk=s.handout==='free'?nextPlotFor(t,P,s,E,key):(mine[mine.indexOf(key)+1]||nextPlotFor(t,P,s,E,key));
+    if(!nk||nk===key){ toast('Nothing left for you here. Check Plots or Crew.'); render(); return; }
+    goPlot(nk);
+  };
+  const back=()=>{ if(S.cstep>0){ S.cstep--; S.warned=null; render(); return; } const i=mine.indexOf(key); if(i>0) goPlot(mine[i-1]); };
+  bot.replaceChildren(h('div',{class:'bottom'},h('div',{class:'top-in'},
+    h('button',{onclick:back,'aria-label':'Back',style:'flex:0.7'},'←'),
+    h('button',{onclick:()=>{S.jump=true;render();window.scrollTo(0,0);}},'Plots'),
+    h('button',{onclick:()=>{S.crew=true;render();window.scrollTo(0,0);}},s.handout==='solo'?'Info':'Crew'),
+    h('button',{'aria-pressed':String(!!S.more),onclick:()=>{S.more=!S.more;render();}},'Note'),
+    h('button',{class:'primary',style:'flex:1.4',onclick:advance},S.cstep<areas.length-1?'Next':'Next plot'))));
+  return out;
+}
+
+/* trial page */
+function countCard(t,s,banner){
+  const E=entriesOf(s.id); const done=s.plots.filter(k=>plotState(s,E,k).done).length; const people=Object.values(E).map(e=>e.name).filter(Boolean);
+  const armedKey='del-'+s.id; const joined=!!E[myId()];
+  const open=()=>{ S.cplot=null; S.join=null; go(joined?'count':'cjoin',{sid:s.id}); };
+  if(banner) return h('div',{class:'banner'},
+    h('div',{class:'grow sec',style:'gap:2px'},h('b',null,`Collection in progress · ${niceDate(s.date)}`),
+      h('span',{style:'font-size:14px'},`${sessTasks(s).map(taskName).join(', ')} · ${done} of ${s.plots.length} plots${people.length?` · ${people.join(', ')}`:''}`)),
+    h('button',{class:'primary',onclick:open},joined?'Continue':'Join'));
+  return h('div',{class:'panel'},
+    h('div',{class:'row'},h('b',{class:'grow'},`${niceDate(s.date)} · ${sessTasks(s).map(taskName).join(', ')}`),h('span',{class:'mono muted'},`${done} / ${s.plots.length}`)),
+    h('div',{class:'progress'},h('i',{style:`width:${s.plots.length?Math.round(done/s.plots.length*100):0}%`})),
+    h('p',{class:'muted',style:'font-size:14px'},`${timingWords(t,s)} · ${s.closed?'Finished':'In progress'} · ${people.length} ${people.length===1?'person':'people'}${people.length?': '+people.join(', '):''}`),
+    h('div',{class:'row'},
+      s.closed?h('button',{class:'grow',onclick:()=>{ s.closed=false; queuePatch(sessPath(s.id),{closed:false}); render(); }},'Reopen'):h('button',{class:'primary grow',onclick:open},joined?'Continue':'Join'),
+      h('button',{class:'small danger'+(S.armed===armedKey?' armed':''),onclick:()=>{ if(S.armed===armedKey) deleteCountSession(s); else { S.armed=armedKey; render(); } }},S.armed===armedKey?'Tap again to delete':'Delete')));
+}
+async function deleteCountSession(s){
+  S.armed=null;
+  try{ for(const pid of Object.keys(S.entries[s.id]||{})) await db.doc(entPath(s.id,pid)).delete(); await db.doc(sessPath(s.id)).delete(); toast('Collection deleted'); }
+  catch(e){ toast('Couldn’t delete: '+e.message); }
+  render();
+}
+
+/* export */
+function countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals){
+  const tm=timingOf(t,s); const E=entriesOf(s.id); const inS=new Set(s.plots); const T=sessTasks(s);
+  const st=Object.fromEntries(s.plots.map(k=>[k,plotState(s,E,k)]));
+  const nameOf=pid=>(E[pid]&&E[pid].name)||'?';
+  const mean=(k,a)=>{ const x=st[k]; const vs=areaFields(s,a).map(f=>x.fields[a+'.'+f]); if(vs.some(v=>!v)) return 'NA'; return Math.round(vs.reduce((m,v)=>m+v.v,0)/vs.length*1000)/1000; };
+  head.push(uniq('date_'+tm)); getters.push(()=>s.date);
+  if(T.includes('crop')){ head.push(uniq(`${s.crop.plant}_density_count_${s.crop.len}_${tm}`)); getters.push(p=>inS.has(p.key)?mean(p.key,'crop'):'NA'); }
+  if(T.includes('weeds')) (s.quad.positions||[]).forEach(pos=>(s.weeds||[]).forEach(sp=>{
+    head.push(uniq(`${sp}_density_count_${pos==='plot'?'':pos+'_'}${s.quad.size}_${tm}`));
+    getters.push(p=>{ if(!inS.has(p.key)) return 'NA'; const f=st[p.key].fields[pos+'.'+sp]; return f?f.v:'NA'; });
+  }));
+  if(T.includes('heights')){ head.push(uniq(`${s.heights.plant}_height_cm_plant_${tm}`)); getters.push(p=>inS.has(p.key)?mean(p.key,'height'):'NA'); }
+  head.push(uniq('recorder_'+tm)); getters.push(p=>{ if(!inS.has(p.key)) return 'NA'; const w=st[p.key].who; return w.length?w.map(nameOf).join('/'):'NA'; });
+  const R={}; s.plots.forEach(k=>{ if(st[k].notes.length) R[k]={note:st[k].notes.join(' | ')}; }); notes.push({tm,R});
+  for(const [pid,e] of Object.entries(E)) for(const [k,c] of Object.entries(e.counts||{})){
+    const p=P.byKey[k]; if(!p||!inS.has(k)) continue;
+    for(const [a,obj] of Object.entries(c)){ if(a==='t'||a==='note'||!obj||typeof obj!=='object') continue;
+      for(const [f,v] of Object.entries(obj)){ if(v==null) continue;
+        const isH=a==='height', isC=a==='crop';
+        raw.push([...idVals(p),s.date,tm,isC?'crop_row'+f.slice(1):isH?'plant'+f.slice(1):a,isC?s.crop.plant:isH?s.heights.plant:f,isH?'height':'density',v,isH?'cm':'count',isC?s.crop.len:isH?'plant':s.quad.size,nameOf(pid)]); } } }
+}
+
+/* ---------- export ---------- */
+const safeName=s=>String(s).replace(/[\\/:*?"<>|]+/g,'').replace(/\s+/g,' ').trim()||'trial';
+async function saveFile(filename,blob){
+  if(!dl){ toast('Downloading isn’t available in this view.'); return; }
+  try{ await dl.save({filename,data:blob}); }
+  catch(e){ if(e.code==='declined') return; if(e.code==='rate_limited') return toast('A download is already waiting for you to confirm.'); if(e.code==='host_unavailable') return toast('This app can’t save files here. Open it in a browser to download.'); toast('Download failed: '+(e.message||e.code)); }
+}
+function exportTrial(){
+  const t=trial(); const P=parsed(t); const ss=sortedSessions();
+  if(typeof XLSX==='undefined') return toast('The spreadsheet writer didn’t load. Check the connection and reopen the app.');
+  // ID columns first (year, site, then the trial sheet's own ID and treatment columns), measurements, notes last.
+  const lower=P.headers.map(x=>x.toLowerCase());
+  const head=[], getters=[], used=new Set(lower);
+  const uniq=n=>{ let x=n, i=1; while(used.has(x)){ i++; x=`${n}_${String.fromCharCode(96+i)}`; } used.add(x); return x; };
+  const yr=t.year||(t.emergence?t.emergence.slice(0,4):'')||'NA';
+  if(!lower.includes('year')){ head.push('year'); getters.push(()=>/^\d+$/.test(yr)?Number(yr):yr); used.add('year'); }
+  if(!lower.includes('site')){ head.push('site'); getters.push(()=>t.site||'NA'); used.add('site'); }
+  P.headers.forEach(hd=>{ head.push(hd); getters.push(p=>p.v[hd]??null); });
+  const notes=[], raw=[];
+  const idHead=['year','site',...P.headers.filter(x=>!['year','site'].includes(x.toLowerCase()))];
+  const idVals=p=>[/^\d+$/.test(yr)?Number(yr):yr,t.site||'NA',...P.headers.filter(x=>!['year','site'].includes(x.toLowerCase())).map(hd=>p.v[hd]??null)];
+  ss.forEach(s=>{
+    if(isCount(s)) return countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals);
+    const tm=timingOf(t,s), R=ratingsOf(s), inS=new Set(s.plots);
+    head.push(uniq('date_'+tm)); getters.push(()=>s.date);
+    s.vars.forEach(vid=>{ const v=t.vars.find(x=>x.id===vid); head.push(uniq(vcode(v)+'_'+tm));
+      getters.push(p=>{ if(!inS.has(p.key)) return 'NA'; const r=R[p.key]; return (r&&r[vid]!=null)?r[vid]:'NA'; }); });
+    notes.push({tm,R});
+  });
+  if(!used.has('notes')) head.push('notes'); else head.push(uniq('notes'));
+  getters.push(p=>{ const parts=notes.map(({tm,R})=>{ const n=R[p.key]&&R[p.key].note; return n&&n.trim()?`${tm}: ${n.trim()}`:null; }).filter(Boolean); return parts.length?parts.join('; '):'NA'; });
+  const aoa=[head,...P.plots.map(p=>getters.map(g=>g(p)))];
+  const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols']=head.map((_,i)=>({wch:Math.min(40,Math.max(6,...aoa.slice(0,200).map(r=>String(r[i]??'').length))+1)}));
+  XLSX.utils.book_append_sheet(wb,ws,'data');
+  const addSheet=(aoa2,name)=>{ const w2=XLSX.utils.aoa_to_sheet(aoa2); w2['!cols']=aoa2[0].map((_,i)=>({wch:Math.min(40,Math.max(6,...aoa2.slice(0,200).map(r=>String(r[i]??'').length))+1)})); XLSX.utils.book_append_sheet(wb,w2,name); };
+  if(ss.some(isCount)) addSheet([[...idHead,'date','timing','sample_area','plant','measure','value','unit','basis','recorder'],...raw],'raw_data');
+  const appName=s=>s.timing==='dae'?'emergence':((t.apps||[]).find(a=>a.id===(refAppFor(t,s)||{}).id)||{name:'NA'}).name;
+  addSheet([['date','type','timing','counted_from','people','plots_done','plots_selected','plot_handout','measured','plots_filter'],
+    ...ss.map(s=>{ if(isCount(s)){ const E=entriesOf(s.id); const d=s.plots.filter(k=>plotState(s,E,k).done).length;
+        const T=sessTasks(s); const meas=[T.includes('crop')?`${s.crop.plant} ${s.crop.rows} x ${s.crop.len} rows`:null,T.includes('weeds')?`${(s.weeds||[]).join(', ')} in ${(s.quad.positions||[]).join('/')} ${s.quad.size}`:null,T.includes('heights')?`${s.heights.plant} heights, ${s.heights.n} plants`:null].filter(Boolean).join('; ');
+        return [s.date,T.map(taskName).join(' + ').toLowerCase(),timingOf(t,s),appName(s),Object.values(E).map(e=>e.name).filter(Boolean).join('; ')||'NA',d,s.plots.length,s.handout==='reps'?'assigned reps':s.handout==='solo'?'one person':'free pick',meas,s.filter||'All plots']; }
+      const R=ratingsOf(s); const d=s.plots.filter(k=>plotDone(s,R[k])).length;
+      return [s.date,'ratings',timingOf(t,s),appName(s),'NA',d,s.plots.length,s.walk==='serp'?'serpentine':'same direction',s.vars.map(id=>vcode(t.vars.find(v=>v.id===id))).join('; '),s.filter||'All plots']; })],'events');
+  const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  saveFile(`${safeName(t.name)}_ratings_${todayISO()}.xlsx`,new Blob([buf]));
+}
+async function downloadPhotos(s){
+  const t=trial(); if(typeof JSZip==='undefined') return toast('The zip tool didn’t load. Check the connection and reopen the app.');
+  const R=ratingsOf(s); const zip=new JSZip(); let n=0, miss=0;
+  toast('Preparing photos…');
+  for(const k of s.plots){ const ids=(R[k]&&R[k].photos)||[]; for(let i=0;i<ids.length;i++){
+    try{ const res=await fetch('/_blob/'+ids[i]); if(!res.ok) throw 0; zip.file(`${safeName(t.name)}_${s.date}_Plot${k}_${i+1}.jpg`,await res.blob()); n++; }catch(e){ miss++; } } }
+  if(!n) return toast('No photos could be fetched.');
+  const blob=await zip.generateAsync({type:'blob'});
+  if(miss) toast(`${miss} photo${miss===1?'':'s'} couldn’t be included.`);
+  saveFile(`${safeName(t.name)} photos ${s.date}.zip`,blob);
+}
+
+/* ---------- start ---------- */
+render();
+(async()=>{
+  let c=window.claude; for(let i=0;i<30&&!(c&&c.use);i++){ await new Promise(r=>setTimeout(r,100)); c=window.claude; }
+  if(!c||!c.use){ S.noDb=true; render(); return; }
+  [db,assets,dl]=await Promise.all([c.use('db'),c.use('assets'),c.use('downloads')].map(p=>p.catch(()=>null)));
+  if(!db){ S.noDb=true; render(); return; }
+  const tm=setTimeout(()=>{S.trialsSlow=true;softRender();},10000);
+  db.collection('trials').onSnapshot(snap=>{
+    if(!snap.metadata.fromCache){ clearTimeout(tm); S.trialsSlow=false; }
+    S.trials=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    S.trialsLoaded=true; softRender();
+  },e=>{ clearTimeout(tm); S.trialsLoaded=true; S.trialsErr=e.message; render(); });
+})();
+</script>
+
+</body></html>

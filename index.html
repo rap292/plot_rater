@@ -1142,10 +1142,10 @@ async function shrink(file){
   const url=URL.createObjectURL(file);
   try{
     const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('This photo format can’t be read'));i.src=url;});
-    const sc=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+    const sc=Math.min(1,3000/Math.max(img.naturalWidth,img.naturalHeight));
     const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*sc); c.height=Math.round(img.naturalHeight*sc);
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Couldn’t process the photo')),'image/jpeg',0.82));
+    return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Couldn’t process the photo')),'image/jpeg',0.92));
   } finally { URL.revokeObjectURL(url); }
 }
 async function addPhotos(files,key){
@@ -1775,9 +1775,14 @@ function exportTrial(calc){
 async function downloadPhotos(s){
   const t=trial(); if(typeof JSZip==='undefined') return toast('The zip tool didn’t load. Check the connection and reopen the app.');
   const R=ratingsOf(s); const zip=new JSZip(); let n=0, miss=0;
+  const P=parsed(t), tc=t.map.trt||(t.factors||[])[0];
+  const trtOf=k=>{ const v=tc&&P.byKey[k]?P.byKey[k].v[tc]:null; return v==null||v===''?'NA':String(v); };
+  const wid=Math.max(...s.plots.map(k=>trtOf(k)).filter(v=>/^\d+$/.test(v)).map(v=>v.length),1);
+  const pad=v=>/^\d+$/.test(v)?v.padStart(wid,'0'):v;
+  const fname=(k,i,nIds)=>safeName(`trt${pad(trtOf(k))}_plot${k}_${s.date}_${t.name}${nIds>1?'_'+(i+1):''}`).replace(/ /g,'-')+'.jpg';
   toast('Preparing photos…');
   for(const k of s.plots){ const ids=(R[k]&&R[k].photos)||[]; for(let i=0;i<ids.length;i++){
-    try{ const b=await photoBlob(ids[i]); if(!b) throw 0; zip.file(`${safeName(t.name)}_${s.date}_Plot${k}_${i+1}.jpg`,b); n++; }catch(e){ miss++; } } }
+    try{ const b=await photoBlob(ids[i]); if(!b) throw 0; zip.file(fname(k,i,ids.length),b); n++; }catch(e){ miss++; } } }
   if(!n) return toast('No photos could be fetched.');
   const blob=await zip.generateAsync({type:'blob'});
   if(miss) toast(`${miss} photo${miss===1?'':'s'} couldn’t be included.`);

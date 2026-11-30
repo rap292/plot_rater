@@ -545,7 +545,7 @@ function render(){
 /* ---------- home ---------- */
 function viewHome(){
   const out=[h('div',{class:'row'},h('h1',{class:'grow'},'Trials'),
-    h('button',{class:'primary',onclick:()=>{S.draft=null;go('import');}},'+ New trial'))];
+    h('button',{class:'primary',hidden:!canManage(),onclick:()=>{S.draft=null;go('import');}},'+ New trial'))];
   if(S.noIdb) out.push(h('div',{class:'err'},'This browser isn\u2019t letting the app store data on the phone (private browsing?). Ratings will only upload while you have signal.'));
   if(CFG&&SY.state==='error') out.push(h('div',{class:'err'},SY.err,' ',h('button',{class:'small',onclick:()=>go('connect')},'Settings')));
   if(!S.trials.length&&CFG&&!SY.last&&navigator.onLine){ out.push(h('p',{class:'muted'},'Loading trials from GitHub\u2026')); return out; }
@@ -553,7 +553,7 @@ function viewHome(){
     out.push(h('div',{class:'panel'},
       h('b',null,'No trials yet'),
       h('p',{class:'muted'},'Import a trial sheet (Excel or CSV, one plot per row). You’ll map the plot, rep and treatment columns, enter emergence and application dates, and pick what to rate.'),
-      h('button',{class:'primary',onclick:()=>{S.draft=null;go('import');}},'Import a trial sheet')));
+      canManage()?h('button',{class:'primary',onclick:()=>{S.draft=null;go('import');}},'Import a trial sheet'):h('p',{class:'muted'},'Trials are set up on a full-access phone or computer. Ask your lab lead.')));
     return out;
   }
   out.push(h('div',{class:'sec'},S.trials.map(t=>{
@@ -806,7 +806,7 @@ function viewTrial(){
   out.push(h('button',{class:'primary block big',onclick:()=>startCollection()},'Start data collection'));
   out.push(h('div',{class:'row'},
     h('button',{class:'grow',onclick:exportTrial,disabled:!S.sessLoaded},'Export to Excel'),
-    h('button',{class:'grow',onclick:()=>openSettings()},'Trial settings')));
+    h('button',{class:'grow',hidden:!canManage(),onclick:()=>openSettings()},'Trial settings')));
   const ss=sortedSessions();
   const sec=h('section',{class:'sec'},h('h2',null,'Data collection days'));
   if(!S.sessLoaded) sec.append(h('p',{class:'muted'},'Loading…'));
@@ -822,7 +822,7 @@ function viewTrial(){
       h('div',{class:'row'},
         h('button',{class:'primary grow',onclick:()=>{S.idx=Math.min(s.pos||0,s.plots.length-1);go('rate',{sid:s.id});}},done===s.plots.length?'Review':'Continue rating'),
         ph?h('button',{class:'small',onclick:()=>downloadPhotos(s)},'Photos (.zip)'):null,
-        h('button',{class:'small danger'+(S.armed===armedKey?' armed':''),onclick:()=>{ if(S.armed===armedKey) deleteSession(s); else { S.armed=armedKey; render(); } }},S.armed===armedKey?'Tap again to delete':'Delete'))));
+        h('button',{class:'small danger'+(S.armed===armedKey?' armed':''),hidden:!canManage(),onclick:()=>{ if(S.armed===armedKey) deleteSession(s); else { S.armed=armedKey; render(); } }},S.armed===armedKey?'Tap again to delete':'Delete'))));
   });
   out.push(sec);
   return out;
@@ -834,7 +834,9 @@ function deleteSession(s){
 }
 
 /* ---------- settings ---------- */
+function canManage(){ return true; }
 function openSettings(){
+  if(!canManage()) return toast('Trial settings are only on full-access phones.');
   const t=trial(); const used=new Set(); S.sessions.forEach(s=>(s.vars||[]).forEach(v=>used.add(v)));
   S.settings={plan:JSON.parse(JSON.stringify(t.plan||{})),name:t.name,emergence:t.emergence||'',year:t.year||'',site:t.site||'',codes:JSON.parse(JSON.stringify(t.codes||{plant:[],basis:[]})),apps:JSON.parse(JSON.stringify(t.apps||[])),vars:JSON.parse(JSON.stringify(t.vars||[])),usedVars:used};
   go('settings');
@@ -944,13 +946,13 @@ function viewSetup(bot){
       apps.map(a=>{ const n=days(a.date,st.date); const bad=!a.date||n<0;
         return choice('s-app-'+a.id,st.timing==='daa'&&st.refApp===a.id,a.name,!a.date?'No date entered':n<0?'Applied after this date':`${n} days after application`,()=>{st.timing='daa';st.refApp=a.id;render();},bad); }),
       (()=>{ const n=days(t.emergence,st.date); return choice('s-dae',st.timing==='dae','Crop emergence',!t.emergence?'No emergence date entered':n<0?'Before emergence':`${n} days after emergence`,()=>{st.timing='dae';render();},!t.emergence||n<0); })(),
-      h('button',{class:'small ghost',style:'align-self:flex-start;color:var(--accent)',onclick:()=>openSettings()},'Edit dates in trial settings'));
+      h('button',{class:'small ghost',hidden:!canManage(),style:'align-self:flex-start;color:var(--accent)',onclick:()=>openSettings()},'Edit dates in trial settings'));
   }
   if(i===2){
     out.push(h('h1',null,'What are you rating?'),
       t.vars.map(v=>{ const on=st.vars.includes(v.id);
         return choice('s-var-'+v.id,on,vfriendly(v),null,()=>{ st.vars=on?st.vars.filter(x=>x!==v.id):t.vars.map(x=>x.id).filter(x=>x===v.id||st.vars.includes(x)); render(); }); }),
-      h('button',{class:'small ghost',style:'align-self:flex-start;color:var(--accent)',onclick:()=>openSettings()},'Add or change variables'));
+      h('button',{class:'small ghost',hidden:!canManage(),style:'align-self:flex-start;color:var(--accent)',onclick:()=>openSettings()},'Add or change variables'));
   }
   if(i===3){
     const gl=P.levels(t.map.group||''), pl=P.levels(t.map.pos||'');
@@ -1335,7 +1337,7 @@ function viewCollect(bot){
       h('span',{class:'flabel',style:'margin-top:8px'},'Counts and measurements (pick one or more)'),
       TASKS.map(([k,l])=>{ const on=st.tasks.includes(k);
         return choice('k-'+k,on,l,pl[k]?taskSummary(D[k]?D:pl,k):'Not in the season plan yet',()=>{ st.tasks=on?st.tasks.filter(x=>x!==k):TASKS.map(x=>x[0]).filter(x=>x===k||st.tasks.includes(x)); if(!D[k]&&pl[k]) D[k]=JSON.parse(JSON.stringify(pl[k])); render(); },!pl[k]); }),
-      h('button',{class:'small ghost',style:'align-self:flex-start;color:var(--accent)',onclick:()=>openSettings()},'Change the season plan'));
+      h('button',{class:'small ghost',hidden:!canManage(),style:'align-self:flex-start;color:var(--accent)',onclick:()=>openSettings()},'Change the season plan'));
   }
   if(i===1){
     out.push(h('h1',null,'Plants and basis'),h('p',{class:'muted'},'Started from the season plan. Changes here apply to this collection only.'));
@@ -1579,7 +1581,7 @@ function countCard(t,s,banner){
     h('p',{class:'muted',style:'font-size:14px'},`${timingWords(t,s)} · ${s.closed?'Finished':'In progress'} · ${people.length} ${people.length===1?'person':'people'}${people.length?': '+people.join(', '):''}`),
     h('div',{class:'row'},
       s.closed?h('button',{class:'grow',onclick:()=>{ s.closed=false; queuePatch(sessPath(s.id),{closed:false}); render(); }},'Reopen'):h('button',{class:'primary grow',onclick:open},joined?'Continue':'Join'),
-      h('button',{class:'small danger'+(S.armed===armedKey?' armed':''),onclick:()=>{ if(S.armed===armedKey) deleteCountSession(s); else { S.armed=armedKey; render(); } }},S.armed===armedKey?'Tap again to delete':'Delete')));
+      h('button',{class:'small danger'+(S.armed===armedKey?' armed':''),hidden:!canManage(),onclick:()=>{ if(S.armed===armedKey) deleteCountSession(s); else { S.armed=armedKey; render(); } }},S.armed===armedKey?'Tap again to delete':'Delete')));
 }
 async function deleteCountSession(s){
   S.armed=null;
@@ -1671,6 +1673,7 @@ async function downloadPhotos(s){
 }
 
 /* ---------- GitHub version: data collection on GitHub storage ---------- */
+function canManage(){ return !CFG||CFG.role!=='crew'; }
 function watchEntries(){}
 function saveTrialCodes(t){ queuePatch(trialPath(S.tid),{codes:t.codes}); }
 function stopEntries(){}
@@ -1711,9 +1714,9 @@ async function applyJoin(p){
     if(pendingCount()){ toast('This phone has changes for another repository that haven’t uploaded yet. Upload them first in Settings.'); return false; }
     DOCS.clear(); DELS.clear(); PH.clear(); REMOTE=new Map(); await IDB.clear().catch(()=>{});
   }
-  CFG={owner:p.o,repo:p.r,token:p.k,branch:p.b||'main'}; await IDB.set('cfg',CFG).catch(()=>{});
+  CFG={owner:p.o,repo:p.r,token:p.k,branch:p.b||'main',role:p.m?'manager':'crew'}; await IDB.set('cfg',CFG).catch(()=>{});
   try{ if(navigator.storage&&navigator.storage.persist) await navigator.storage.persist(); }catch(e){}
-  toast('Connected'); S.view='home'; render();
+  toast(CFG.role==='crew'?'Connected with crew access':'Connected with full access'); S.view='home'; render();
   await pull(); scheduleSync(300); refreshLists();
   if(p.t&&p.s&&DOCS.has(`trials/${p.t}/sessions/${p.s}.json`)){ S.cplot=null; S.join=null; go('cjoin',{tid:p.t,sid:p.s}); }
   else if(p.t&&DOCS.has(trialPath(p.t))) go('trial',{tid:p.t});
@@ -1780,13 +1783,16 @@ function viewConnect(){
     const n=pendingCount(); const armed=S.armed==='disconnect';
     out.push(h('div',{class:'panel'},
       h('b',null,`Saving to ${CFG.owner}/${CFG.repo}`),
+      h('span',{class:'muted',style:'font-size:14px'},CFG.role==='crew'?'This phone has crew access.':'This phone has full access.'),
       h('div',{id:'sync-detail',class:'sec',style:'gap:4px'},syncDetail()),
       h('button',{class:'primary',onclick:async()=>{ await pull(); await sync(); toast(pendingCount()?'Some changes are still waiting to upload.':'Everything is saved to GitHub.'); }},'Upload and refresh now')));
     out.push(h('div',{class:'panel'},
       h('b',null,'Add another phone'),
-      h('p',{class:'muted',style:'font-size:14px'},'Show this code to connect a crew member\u2019s phone or your computer to the same data.'),
-      S.qrOpen?joinQR({},null):null,
-      h('button',{class:'small',style:'align-self:flex-start',onclick:()=>{S.qrOpen=!S.qrOpen;render();}},S.qrOpen?'Hide join code':'Show join code')));
+      h('p',{class:'muted',style:'font-size:14px'},canManage()?'Crew code: students can collect and export, and start their own collections, but can\u2019t change trial settings, add trials or delete anything. Full-access code: for you, the technician or a computer.':'Show this crew code to connect another crew member\u2019s phone.'),
+      S.qrOpen?joinQR(S.qrOpen==='full'?{m:1}:{},S.qrOpen==='full'?'Full access. Only for people who manage trials.':null):null,
+      h('div',{class:'row'},
+        h('button',{class:'small'+(S.qrOpen==='crew'?' primary':''),onclick:()=>{S.qrOpen=S.qrOpen==='crew'?false:'crew';render();}},S.qrOpen==='crew'?'Hide crew code':'Show crew code'),
+        canManage()?h('button',{class:'small'+(S.qrOpen==='full'?' primary':''),onclick:()=>{S.qrOpen=S.qrOpen==='full'?false:'full';render();}},S.qrOpen==='full'?'Hide full-access code':'Show full-access code'):null)));
     out.push(h('div',{class:'panel'},
       h('b',null,'Disconnect this device'),
       h('p',{class:'muted',style:'font-size:14px'},'Removes the access key and the copy of your trials stored on this phone. Your data stays safe on GitHub.'+(n?` ${n} change${n===1?' hasn’t':'s haven’t'} uploaded yet and would be lost.`:'')),
@@ -1823,7 +1829,7 @@ async function connect(){
     if(!r.ok) throw new Error('GitHub error '+r.status+'. Try again in a minute.');
     const j=await r.json();
     if(!j.private) throw new Error('This repository is public, so anyone could see your data. In GitHub, open the repository’s Settings, scroll to Danger Zone, choose Change visibility, make it private, then try again.');
-    CFG={owner:c.owner,repo:c.repo,token:c.token,branch:j.default_branch||'main'};
+    CFG={owner:c.owner,repo:c.repo,token:c.token,branch:j.default_branch||'main',role:'manager'};
     await IDB.set('cfg',CFG).catch(()=>{});
     try{ if(navigator.storage&&navigator.storage.persist) await navigator.storage.persist(); }catch(e){}
     S.busy=false; S.conn=null; toast('Connected'); go('home');

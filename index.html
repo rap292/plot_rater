@@ -704,7 +704,7 @@ function viewImport(bot){
     wizBar(bot,()=>step(1),()=>{ if(!String(d.name||'').trim()) return toast('Give the trial a name.'); step(3); });
   }
   if(i===3){
-    out.push(h('h1',null,'What will you collect this season?'),h('p',{class:'muted'},'You can change this later in trial settings.'),h('h2',null,'Visual ratings'),varsFields(d),h('h2',null,'Counts and heights'),planFields(d));
+    out.push(h('h1',null,'What will you collect this season?'),h('p',{class:'muted'},'You can change this later in trial settings.'),h('h2',null,'Column key codes'),keyCodesFields(d),h('h2',null,'Visual ratings'),varsFields(d),h('h2',null,'Counts and heights'),planFields(d));
     wizBar(bot,()=>step(2),()=>{ if(!d.vars.length&&!Object.keys(d.plan||{}).length) return toast('Add at least one rating variable, count or height.'); { const pp=planProblems(d.plan||{}); if(pp) return toast(pp); } if(!S.busy) saveImport(d,importRows(d)); },S.busy?'Saving…':'Save trial');
   }
   return out;
@@ -747,17 +747,28 @@ function varsFields(d){
         h('div',{class:'sec',style:'margin-top:10px'},
           seg('vb-pos',vb.pos,POS.map(([c,l])=>[c,c?l.replace(' sample area',''):'Whole plot']),v=>{vb.pos=v;render();}),
           h('label',{class:'fld',for:'vb-basis'},'Basis',h('select',{id:'vb-basis',onchange:e=>{vb.basis=e.target.value;render();}},bases.map(([c,l])=>h('option',{value:c,selected:vb.basis===c},l)))))),
-      h('button',{class:'primary',disabled:dupe,onclick:()=>{ d.vars.push({id:slug(preview),code:preview,plant:vb.plant,meas:vb.meas,pos:vb.pos,basis:vb.basis}); render(); }},dupe?vfriendly(vb)+' added':'Add '+vfriendly(vb))),
-    h('details',{class:'more'},h('summary',null,'Add a new code to the key'),
-      h('div',{class:'sec',style:'margin-top:10px'},
-        h('p',{class:'muted',style:'font-size:14px'},'Only add codes that are in the lab’s column key. Lowercase letters and digits.'),
-        h('div',{class:'row'},
-          h('select',{id:'c-kind',style:'width:auto',onchange:e=>{vb.ckind=e.target.value;}},h('option',{value:'plant',selected:vb.ckind==='plant'},'Plant'),h('option',{value:'basis',selected:vb.ckind==='basis'},'Basis')),
-          h('input',{type:'text',id:'c-new',placeholder:'cleavers',style:'flex:1;min-width:120px'}),
-          h('button',{class:'small',onclick:()=>{ const el=document.getElementById('c-new'); const c=el.value.trim(); if(!/^[a-z0-9]+$/.test(c)) return toast('Use lowercase letters and digits only.'); const list=vb.ckind==='basis'?d.codes.basis:d.codes.plant; const base=vb.ckind==='basis'?BASIS:PLANTS; if(list.includes(c)||base.some(b=>b[0]===c)) return toast(c+' is already in the key.'); list.push(c); vb[vb.ckind]=c; render(); }},'Add code')))));
+      h('button',{class:'primary',disabled:dupe,onclick:()=>{ d.vars.push({id:slug(preview),code:preview,plant:vb.plant,meas:vb.meas,pos:vb.pos,basis:vb.basis}); render(); }},dupe?vfriendly(vb)+' added':'Add '+vfriendly(vb))));
+}
+function keyCodesFields(d){
+  d.codes=d.codes||{plant:[],basis:[]}; const kind=d.ckind||(d.ckind='plant');
+  const used=c=>(d.vars||[]).some(v=>v.plant===c||v.basis===c)||JSON.stringify(d.plan||{}).includes('"'+c+'"');
+  const chipsFor=(list,label)=>list.length?h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},label),
+    h('div',{class:'chips'},list.map(c=>h('button',{class:'chip','aria-pressed':'true',disabled:used(c),title:used(c)?'In use, so it can’t be removed':'Remove',
+      onclick:()=>{ const L=label==='Plant codes'?d.codes.plant:d.codes.basis; L.splice(L.indexOf(c),1); render(); }},c+(used(c)?'':' ×'))))):null;
+  const add=()=>{ const el=document.getElementById('c-new'); const c=(el.value||'').trim().toLowerCase(); if(!/^[a-z0-9]+$/.test(c)) return toast('Use lowercase letters and digits only, as in the column key.');
+    const list=kind==='basis'?d.codes.basis:d.codes.plant; const base=kind==='basis'?[...BASIS,...ROWLEN,...QUADS]:PLANTS;
+    if(list.includes(c)||base.some(b=>b[0]===c)) return toast(c+' is already in the key.'); list.push(c); el.value=''; toast(`Added ${c}. It’s now an option for ratings, counts and heights.`); render(); };
+  return h('div',{class:'panel'},
+    h('p',{class:'muted',style:'font-size:14px'},'Codes added here show up as options in visual ratings, row counts, quadrat counts and heights. Only add codes that are in the lab’s column key.'),
+    chipsFor(d.codes.plant,'Plant codes'),chipsFor(d.codes.basis,'Basis codes'),
+    seg('c-kind',kind,[['plant','Plant'],['basis','Basis']],v=>{d.ckind=v;render();}),
+    h('div',{class:'row'},
+      h('input',{type:'text',id:'c-new',placeholder:kind==='basis'?'75cm':'cleavers',autocapitalize:'none',style:'flex:1;min-width:120px',onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); add(); } }}),
+      h('button',{class:'small primary',onclick:add},'Add code')));
 }
 function trialFields(d){
-  return [h('section',{class:'sec'},h('h2',null,'Trial'),basicsFields(d)),
+  return [h('section',{class:'sec'},h('h2',null,'Column key codes'),keyCodesFields(d)),
+    h('section',{class:'sec'},h('h2',null,'Trial'),basicsFields(d)),
     h('section',{class:'sec'},h('h2',null,'Dates'),datesFields(d)),
     h('section',{class:'sec'},h('h2',null,'Visual ratings'),varsFields(d)),
     h('section',{class:'sec'},h('h2',null,'Counts and heights'),planFields(d))];
@@ -831,7 +842,7 @@ function viewSettings(){
   const t=trial(), d=S.settings; if(!t||!d) return h('p',null,'Loading…');
   const P=parsed(t); const armed=S.armed==='del-trial';
   return [h('h1',null,'Trial settings'),trialFields(d,P.headers),
-    h('button',{class:'primary block',disabled:S.busy||!d.name.trim()||!d.vars.length,onclick:saveSettings},S.busy?'Saving…':'Save changes'),
+    h('button',{class:'primary block',disabled:S.busy||!d.name.trim()||(!d.vars.length&&!Object.keys(d.plan||{}).length),onclick:saveSettings},S.busy?'Saving…':'Save changes'),
     h('div',{class:'panel'},h('b',null,'Delete trial'),h('p',{class:'muted',style:'font-size:14px'},'Removes the trial, every rating date and every photo. This can’t be undone. Export to Excel first if you need the data.'),
       h('button',{class:'danger'+(armed?' armed':''),onclick:()=>{ if(armed) deleteTrial(); else { S.armed='del-trial'; render(); } }},armed?'Tap again to delete everything':'Delete trial'))];
 }
@@ -1230,10 +1241,10 @@ function measureEditor(pl,k,t,pre){
   if(k==='crop') return h('div',{class:'sec',style:'gap:8px'},
     h('span',{class:'flabel'},'Plants counted in each row'),plantPicker(pre+'-rp',t,pl.crop.plants,v=>{pl.crop.plants=v;render();}),
     h('span',{class:'flabel'},'Rows per plot'),seg(pre+'-rows',pl.crop.rows,[[1,'1'],[2,'2'],[3,'3'],[4,'4']],v=>{pl.crop.rows=v;render();}),
-    h('span',{class:'flabel'},'Row length (basis)'),basisPicker(pre+'-len',pl.crop.len,ROWLEN,v=>{pl.crop.len=v;render();},'75cm'));
+    h('span',{class:'flabel'},'Row length (basis)'),basisPicker(pre+'-len',pl.crop.len,[...ROWLEN,...(((t&&t.codes&&t.codes.basis)||[]).map(c=>[c,c]))],v=>{pl.crop.len=v;render();},'75cm'));
   if(k==='weeds') return h('div',{class:'sec',style:'gap:8px'},
     h('span',{class:'flabel'},'Plants counted'),plantPicker(pre+'-wp',t,pl.weeds.species,v=>{pl.weeds.species=v;render();}),
-    h('span',{class:'flabel'},'Area counted (basis)'),basisPicker(pre+'-size',pl.weeds.size,QUADS,v=>{ pl.weeds.size=v; if(v==='plot') pl.weeds.positions=['plot']; else if(pl.weeds.positions.join()==='plot') pl.weeds.positions=['front','back']; render(); },'1m2'),
+    h('span',{class:'flabel'},'Area counted (basis)'),basisPicker(pre+'-size',pl.weeds.size,[...QUADS,...(((t&&t.codes&&t.codes.basis)||[]).map(c=>[c,c]))],v=>{ pl.weeds.size=v; if(v==='plot') pl.weeds.positions=['plot']; else if(pl.weeds.positions.join()==='plot') pl.weeds.positions=['front','back']; render(); },'1m2'),
     pl.weeds.size==='plot'?null:h('div',{class:'sec',style:'gap:8px'},h('span',{class:'flabel'},'Quadrats per plot'),
       h('div',{class:'chips'},[['front','Front'],['back','Back'],['plot','One per plot']].map(([p,l])=>{ const on=pl.weeds.positions.includes(p); return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>{ pl.weeds.positions=on?pl.weeds.positions.filter(x=>x!==p):['front','back','plot'].filter(x=>x===p||pl.weeds.positions.includes(x)); render(); }},l); }))));
   if(k==='heights') return h('div',{class:'sec',style:'gap:8px'},

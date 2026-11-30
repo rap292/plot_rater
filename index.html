@@ -541,7 +541,9 @@ function render(){
     body = S.view==='home'?viewHome(): S.view==='import'?viewImport(bot): S.view==='trial'?viewTrial():
            S.view==='settings'?viewSettings(): S.view==='setup'?viewSetup(bot): S.view==='collect'?viewCollect(bot): S.view==='cjoin'?viewJoin(bot): S.view==='count'?viewCount(bot): S.view==='rate'?viewRate(bot): S.view==='export'?viewExport(bot): S.view==='connect'?viewConnect():viewHome();
   }catch(e){ console.error(e); body=[h('div',{class:'err'},'Something went wrong showing this screen: '+e.message),h('button',{onclick:()=>go('home')},'Go to trials')]; }
+  const fid=document.activeElement&&document.activeElement.id&&view.contains(document.activeElement)?document.activeElement.id:null;
   view.replaceChildren(...[].concat(body).flat(Infinity).filter(x=>x!=null&&x!==false));
+  if(fid){ const f=document.getElementById(fid); if(f&&f!==document.activeElement&&/^(INPUT|TEXTAREA)$/.test(f.tagName)) try{ f.focus({preventScroll:true}); }catch(e){} }
 }
 
 /* ---------- home ---------- */
@@ -1465,19 +1467,25 @@ function nextPlotFor(t,P,s,E,fromKey){
   const open=k=>{ const x=plotState(s,E,k); return {todo:mf.some(f=>!x.fields[f]),other:mf.some(f=>x.fields[f]&&x.fields[f].pid!==me)}; };
   return order.find(k=>{ const o=open(k); return o.todo&&!o.other; })||order.find(k=>open(k).todo)||null;
 }
+// Enter moves to the next number box on the screen (the change saves on the way)
+function nextField(el){
+  const all=[...document.querySelectorAll('#view input.cval')]; const n=all[all.indexOf(el)+1]; const nid=n&&n.id;
+  el.blur(); if(nid) setTimeout(()=>{ const x=document.getElementById(nid); if(x) x.focus(); },0);
+}
 function counter(id,label,val,onset){
   return h('div',{class:'counter'},
     h('span',{class:'clab'},label),
     h('button',{class:'cbtn','aria-label':`One fewer, ${label}`,onclick:()=>onset(Math.max(0,(val||0)-1))},'−'),
     h('input',{type:'number',inputmode:'numeric',id,class:'cval',min:0,step:1,value:val??'',placeholder:'–','aria-label':label,
-      onchange:e=>{ const raw=e.target.value.trim(); if(raw==='') return onset(null); const x=Number(raw); if(!Number.isInteger(x)||x<0){ toast('Enter a whole number.'); e.target.value=val??''; return; } onset(x); }}),
+      enterkeyhint:'next',onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); nextField(e.target); } },
+      onchange:e=>{ const raw=e.target.value.trim(); if(raw==='') return onset(null); const x=Number(raw); if(!Number.isInteger(x)||x<0){ toast('Enter a whole number.'); e.target.value=val??''; return; } onset(x,true); }}),
     h('button',{class:'cbtn plus','aria-label':`One more, ${label}`,onclick:()=>onset(val==null?1:val+1)},'+'));
 }
 function heightRow(id,label,val,onset){
   return h('label',{class:'hrow',for:id},h('span',{class:'clab'},label),
     h('input',{type:'number',inputmode:'decimal',id,class:'cval',min:0,step:'any',value:val??'',placeholder:'–',enterkeyhint:'next',
-      onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); const all=[...document.querySelectorAll('.hrow input')]; const n=all[all.indexOf(e.target)+1]; if(n) n.focus(); else e.target.blur(); } },
-      onchange:e=>{ const raw=e.target.value.trim(); if(raw==='') return onset(null); const x=Number(raw); if(isNaN(x)||x<0||x>400){ toast('Enter a height in cm.'); e.target.value=val??''; return; } onset(Math.round(x*10)/10); }}),
+      onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); nextField(e.target); } },
+      onchange:e=>{ const raw=e.target.value.trim(); if(raw==='') return onset(null); const x=Number(raw); if(isNaN(x)||x<0||x>400){ toast('Enter a height in cm.'); e.target.value=val??''; return; } onset(Math.round(x*10)/10,true); }}),
     h('span',{class:'muted'},'cm'));
 }
 function areaTitle(s,a){ return a==='crop'?'Rows':a==='height'?'Heights':a==='plot'?(s.quad.size==='plot'?'Whole plot':'Quadrat'):POSNAME[a]; }
@@ -1496,14 +1504,31 @@ function viewCount(bot){
   if(S.cstepFor!==key){ S.cstepFor=key; const k=areas.findIndex(a=>areaFields(s,a).some(f=>!ps.fields[a+'.'+f])); S.cstep=k<0?0:k; S.warned=null; }
   const area=areas[S.cstep]||areas[0];
   const val=f=>{ const x=ps.fields[area+'.'+f]; return x?x.v:null; };
-  const setF=(f,v)=>{ queuePatch(path,{counts:{[key]:{[area]:{[f]:v},t:Date.now()}}}); render(); };
-  const goPlot=k=>{ S.cplot=k; S.cstepFor=null; S.jump=false; S.crew=false; S.more=false; render(); window.scrollTo(0,0); };
+  const cauto=pref.get('cauto',true);
+  const autoNext=()=>{ if(!cauto) return; const at=key+':'+area; setTimeout(()=>{ if(S.view==='count'&&S.cplot+':'+(areas[S.cstep]||areas[0])===at&&!S.cfin){ const b=document.getElementById('c-next'); if(b) b.click(); } },450); };
+  const setF=(f,v,typed)=>{ queuePatch(path,{counts:{[key]:{[area]:{[f]:v},t:Date.now()}}}); render();
+    if(typed&&v!=null&&areaFields(s,area).every(x=>x===f||ps.fields[area+'.'+x])) autoNext(); };
+  if(S.cfinFor!==s.id){ S.cfinFor=s.id; S.cfin=false; }
+  const goPlot=k=>{ S.cplot=k; S.cstepFor=null; S.jump=false; S.crew=false; S.more=false; S.cfin=false; render(); window.scrollTo(0,0); };
+  const finish=()=>{ S.armed=null; S.cfin=false; s.closed=true; queuePatch(sessPath(s.id),{closed:true,closedAt:Date.now()}); toast('Collection finished'); go('trial'); };
   const out=[];
   if(S.jump){
     out.push(h('div',{class:'row'},h('h1',{class:'grow'},'Plots'),h('button',{class:'small',onclick:()=>{S.jump=false;render();}},'Close')),
       h('div',{class:'legend'},h('span',null,h('i',{style:'background:var(--accent-soft);border-color:var(--accent)'}),'Done'),h('span',null,h('i',{style:'background:var(--flag-soft);border-color:var(--flag)'}),'Started (initials)'),h('span',null,h('i',null),'Open')),
       h('div',{class:'jumpgrid'},s.plots.map(k=>{ const x=states[k]; const ini=x.who.filter(p=>p!==me).map(p=>initials(nameOf(p))).join(' ');
         return h('button',{class:(x.done?'done':x.started?'part':'')+(k===key?' cur':''),style:'flex-direction:column;gap:0;line-height:1.1',onclick:()=>goPlot(k)},k,ini?h('small',{style:'font-size:10px;font-family:var(--f-ui)'},ini):null); })));
+    bot.replaceChildren(); return out;
+  }
+  if(S.cfin){
+    const all=doneN===total, left=total-doneN, armed=S.armed==='finish2';
+    const busy=Object.entries(E).filter(([pid])=>pid!==me).map(([,e])=>e.name).filter(Boolean);
+    out.push(h('h1',null,all?'All plots are recorded':'You’re done with your plots'),
+      h('p',{class:'bigcount'},`${doneN} of ${total} plots done`),
+      all?h('p',{class:'muted'},'Finish the collection so everyone knows it’s complete. Entries can still be corrected afterwards.'):
+        h('p',{class:'muted'},`${left} plot${left===1?' is':'s are'} still open${s.handout!=='solo'&&busy.length?`. Others on this collection: ${busy.join(', ')}`:''}. Only finish if no one is still recording.`),
+      h('button',{class:'primary big'+(armed?' armed':''),onclick:()=>{ if(all||armed) return finish(); S.armed='finish2'; render(); }},all?'Finish collection':armed?`Tap again to finish with ${left} open`:'Finish collection anyway'),
+      all?null:h('button',{onclick:()=>{S.cfin=false;S.jump=true;render();}},'See open plots'),
+      h('button',{class:'ghost',onclick:()=>{S.cfin=false;go('trial');}},'Leave it open for now'));
     bot.replaceChildren(); return out;
   }
   if(S.crew){
@@ -1522,6 +1547,7 @@ function viewCount(bot){
     bot.replaceChildren(); return out;
   }
   if(s.closed) out.push(h('div',{class:'note'},'This collection is finished. You can still correct entries.'));
+  else if(doneN===total) out.push(h('div',{class:'banner'},h('b',{class:'grow'},'All plots are recorded.'),h('button',{class:'primary',onclick:finish},'Finish collection')));
   out.push(h('div',{class:'progress'},h('i',{style:`width:${Math.round(doneN/total*100)}%`})));
   const repCol=t.map.rep||t.map.group; const rv=repCol?pl.v[repCol]:null;
   out.push(h('div',{class:'plothead'},
@@ -1539,28 +1565,27 @@ function viewCount(bot){
     const groups=byPlant(); const one=groups.length===1;
     out.push(h('div',{class:'sec',style:'gap:16px'},
       h('h1',{class:'q'},one?`${plantName(groups[0][0])} plants per ${lenName(s.crop.len)} row`:`Plants per ${lenName(s.crop.len)} row`),
-      groups.map(([p,list])=>{ const av=avgOf(list); return h('div',{class:'sec',style:'gap:0'},one?null:h('h2',null,plantName(p)),
-        list.map(f=>counter('cnt-'+f,`Row ${fieldIndex(f)}`,val(f),v=>setF(f,v))),
-        h('p',{class:'avgline'},av!=null?`Average ${av}`:'Average shows once every row is counted')); })));
+      groups.map(([p,list])=>{ return h('div',{class:'sec',style:'gap:0'},one?null:h('h2',null,plantName(p)),
+        list.map(f=>counter('cnt-'+f,`Row ${fieldIndex(f)}`,val(f),(v,typed)=>setF(f,v,typed)))); })));
   } else if(area==='height'){
     const groups=byPlant(); const one=groups.length===1;
     out.push(h('div',{class:'sec',style:'gap:16px'},
       h('h1',{class:'q'},one?`${plantName(groups[0][0])} height`:'Plant heights'),
-      groups.map(([p,list])=>{ const av=avgOf(list); return h('div',{class:'sec',style:'gap:0'},one?null:h('h2',null,plantName(p)),
-        list.map(f=>heightRow('ht-'+f,`Plant ${fieldIndex(f)}`,val(f),v=>setF(f,v))),
-        h('p',{class:'avgline'},av!=null?`Average ${av} cm`:'Average shows once every plant is measured')); })));
+      groups.map(([p,list])=>{ return h('div',{class:'sec',style:'gap:0'},one?null:h('h2',null,plantName(p)),
+        list.map(f=>heightRow('ht-'+f,`Plant ${fieldIndex(f)}`,val(f),(v,typed)=>setF(f,v,typed)))); })));
   } else {
     out.push(h('div',{class:'sec',style:'gap:12px'},
       h('div',{class:'row',style:'align-items:center'},h('h1',{class:'q grow'},s.quad.size==='plot'?'Whole plot':`${POSNAME[area]} (${quadName(s.quad.size)})`),
-        h('button',{class:'small',onclick:()=>{ const o={}; fs.forEach(f=>o[f]=0); queuePatch(path,{counts:{[key]:{[area]:o,t:Date.now()}}}); render(); }},'None found')),
-      fs.map(f=>counter('cnt-'+area+'-'+f,plantName(f),val(f),v=>setF(f,v)))));
+        h('button',{class:'small',onclick:()=>{ const o={}; fs.forEach(f=>o[f]=0); queuePatch(path,{counts:{[key]:{[area]:o,t:Date.now()}}}); render(); autoNext(); }},'None found')),
+      fs.map(f=>counter('cnt-'+area+'-'+f,plantName(f),val(f),(v,typed)=>setF(f,v,typed)))));
   }
   if(S.more){
     const myNote=(((E[me].counts||{})[key])||{}).note||'';
     out.push(h('div',{class:'panel'},
       h('div',{class:'row'},h('b',{class:'grow'},'Note for plot '+key),h('button',{class:'small ghost',onclick:()=>{S.more=false;render();}},'Close')),
       h('textarea',{id:'c-note','aria-label':'Note',placeholder:'Flooded corner, quadrat moved',value:myNote,
-        onblur:e=>{ if(myNote!==e.target.value) queuePatch(path,{counts:{[key]:{note:e.target.value,t:Date.now()}}}); }})));
+        onblur:e=>{ if(myNote!==e.target.value) queuePatch(path,{counts:{[key]:{note:e.target.value,t:Date.now()}}}); }}),
+      h('label',{class:'check'},h('input',{type:'checkbox',id:'c-auto',checked:cauto,onchange:e=>{pref.set('cauto',e.target.checked);}}),'Go to the next plot automatically after typing the last number')));
   }
   const mine=myPlots(t,P,s,E);
   const advance=()=>{
@@ -1569,7 +1594,7 @@ function viewCount(bot){
     S.warned=null;
     if(S.cstep<areas.length-1){ S.cstep++; render(); window.scrollTo(0,0); return; }
     const nk=s.handout==='free'?nextPlotFor(t,P,s,E,key):(mine[mine.indexOf(key)+1]||nextPlotFor(t,P,s,E,key));
-    if(!nk||nk===key){ toast('Nothing left for you here. Check Plots or Crew.'); render(); return; }
+    if(!nk||nk===key){ S.cfin=true; S.armed=null; render(); window.scrollTo(0,0); return; }
     goPlot(nk);
   };
   const back=()=>{ if(S.cstep>0){ S.cstep--; S.warned=null; render(); return; } const i=mine.indexOf(key); if(i>0) goPlot(mine[i-1]); };
@@ -1577,8 +1602,8 @@ function viewCount(bot){
     h('button',{onclick:back,'aria-label':'Back',style:'flex:0.7'},'←'),
     h('button',{onclick:()=>{S.jump=true;render();window.scrollTo(0,0);}},'Plots'),
     h('button',{onclick:()=>{S.crew=true;render();window.scrollTo(0,0);}},s.handout==='solo'?'Info':'Crew'),
-    h('button',{'aria-pressed':String(!!S.more),onclick:()=>{S.more=!S.more;render();}},'Note'),
-    h('button',{class:'primary',style:'flex:1.4',onclick:advance},S.cstep<areas.length-1?'Next':'Next plot'))));
+    h('button',{'aria-pressed':String(!!S.more),onclick:()=>{S.more=!S.more;render();}},'More'),
+    h('button',{class:'primary',id:'c-next',style:'flex:1.4',onclick:advance},S.cstep<areas.length-1?'Next':'Next plot'))));
   return out;
 }
 
@@ -1638,12 +1663,14 @@ function countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals,calc,how){
   });
   head.push(uniq('recorder_'+tm)); getters.push(p=>{ if(!inS.has(p.key)) return 'NA'; const w=st[p.key].who; return w.length?w.map(nameOf).join('/'):'NA'; });
   const R={}; s.plots.forEach(k=>{ if(st[k].notes.length) R[k]={note:st[k].notes.join(' | ')}; }); notes.push({tm,R});
-  for(const [pid,e] of Object.entries(E)) for(const [k,c] of Object.entries(e.counts||{})){
-    const p=P.byKey[k]; if(!p||!inS.has(k)) continue;
-    for(const [a,obj] of Object.entries(c)){ if(a==='t'||a==='note'||!obj||typeof obj!=='object') continue;
-      for(const [f,v] of Object.entries(obj)){ if(v==null) continue;
-        const isH=a==='height', isC=a==='crop';
-        raw.push([...idVals(p),s.date,tm,isC?'row'+fieldIndex(f):isH?'plant'+fieldIndex(f):(s.quad.size==='plot'?'plot':a),isC||isH?fieldPlant(s,a,f):f,isH?'height':'density',v,isH?'cm':'count',isC?s.crop.len:isH?'plant':s.quad.size,nameOf(pid)]); } } }
+  // raw_data: one row per plot, one column per value as entered
+  const rc=(name,fn)=>raw.push([name,p=>{ if(!inS.has(p.key)) return 'NA'; const v=fn(p); return v==null?'NA':v; }]);
+  const fv=(p,k)=>{ const f=st[p.key].fields[k]; return f?f.v:null; };
+  rc('date_'+tm,()=>s.date);
+  if(T.includes('crop')) rowPlants(s).forEach(pl=>{ for(let r=1;r<=s.crop.rows;r++) rc(`${pl}_density_count_row${r}_${s.crop.len}_${tm}`,p=>fv(p,`crop.${s.crop.plants?pl+'_r'+r:'r'+r}`)); });
+  if(T.includes('weeds')) (s.quad.positions||[]).forEach(pos=>(s.weeds||[]).forEach(sp=>rc(s.quad.size==='plot'?`${sp}_density_count_plot_${tm}`:`${sp}_density_count_${pos==='plot'?'':pos+'_'}${s.quad.size}_${tm}`,p=>fv(p,pos+'.'+sp))));
+  if(T.includes('heights')) htPlants(s).forEach(pl=>{ for(let i=1;i<=s.heights.n;i++) rc(`${pl}_height_plant${i}_cm_plant_${tm}`,p=>fv(p,`height.${s.heights.plants?pl+'_h'+i:'h'+i}`)); });
+  rc('recorder_'+tm,p=>{ const w=st[p.key].who; return w.length?w.map(nameOf).join('/'):null; });
 }
 
 /* export calculations: what each raw measurement becomes in the data sheet */
@@ -1761,7 +1788,8 @@ function exportTrial(calc){
   XLSX.utils.book_append_sheet(wb,ws,'data');
   const addSheet=(aoa2,name)=>{ const w2=XLSX.utils.aoa_to_sheet(aoa2); w2['!cols']=aoa2[0].map((_,i)=>({wch:Math.min(40,Math.max(6,...aoa2.slice(0,200).map(r=>String(r[i]??'').length))+1)})); XLSX.utils.book_append_sheet(wb,w2,name); };
   if(how.length) addSheet([['column','how it was worked out'],...how],'calculations');
-  if(ss.some(isCount)) addSheet([[...idHead,'date','timing','sample_area','plant','measure','value','unit','basis','recorder'],...raw],'raw_data');
+  if(raw.length){ const ru=new Set(idHead.map(x=>x.toLowerCase())); const rn=n=>{ let x=n,i=1; while(ru.has(x)){ i++; x=`${n}_${String.fromCharCode(96+i)}`; } ru.add(x); return x; };
+    const rh=raw.map(([n])=>rn(n)); addSheet([[...idHead,...rh],...P.plots.map(p=>[...idVals(p),...raw.map(([,fn])=>fn(p))])],'raw_data'); }
   const appName=s=>s.timing==='dae'?'emergence':((t.apps||[]).find(a=>a.id===(refAppFor(t,s)||{}).id)||{name:'NA'}).name;
   addSheet([['date','type','timing','counted_from','people','plots_done','plots_selected','plot_handout','measured','plots_filter'],
     ...ss.map(s=>{ if(isCount(s)){ const E=entriesOf(s.id); const d=s.plots.filter(k=>plotState(s,E,k).done).length;

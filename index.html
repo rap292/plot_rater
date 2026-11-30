@@ -525,10 +525,10 @@ function render(){
   S.pendingRender=false;
   const top=document.getElementById('topbar'), view=document.getElementById('view'), bot=document.getElementById('bottombar');
   const t=trial();
-  if(['trial','setup','settings','rate','collect','cjoin','count'].includes(S.view)&&S.trialsLoaded&&!t){ S.view='home'; }
+  if(['trial','setup','settings','rate','collect','cjoin','count','export'].includes(S.view)&&S.trialsLoaded&&!t){ S.view='home'; }
   if(!CFG&&S.view!=='connect') S.view='connect';
-  const back=!CFG?null:{connect:'home',import:'home',trial:'home',settings:'trial',setup:'trial',rate:'trial',collect:'trial',cjoin:'trial',count:'trial'}[S.view];
-  const ctx={connect:'Settings',home:'Visual ratings',import:'New trial',trial:'Trial',settings:'Trial settings',setup:'New rating date',rate:'Rating',collect:'Data collection',cjoin:'Data collection',count:'Collecting'}[S.view];
+  const back=!CFG?null:{connect:'home',import:'home',trial:'home',settings:'trial',setup:'trial',rate:'trial',collect:'trial',cjoin:'trial',count:'trial',export:'trial'}[S.view];
+  const ctx={connect:'Settings',home:'Visual ratings',import:'New trial',trial:'Trial',settings:'Trial settings',setup:'New rating date',rate:'Rating',collect:'Data collection',cjoin:'Data collection',count:'Collecting',export:'Export'}[S.view];
   const saveEl=h('button',{id:'savestate',class:'status',onclick:()=>{ if(S.view!=='connect') go('connect'); }}); paintSave(saveEl);
   top.replaceChildren(
     back?h('button',{class:'ghost small',onclick:()=>go(back),'aria-label':'Back'},'← Back'):null,
@@ -539,7 +539,7 @@ function render(){
   let body;
   try{
     body = S.view==='home'?viewHome(): S.view==='import'?viewImport(bot): S.view==='trial'?viewTrial():
-           S.view==='settings'?viewSettings(): S.view==='setup'?viewSetup(bot): S.view==='collect'?viewCollect(bot): S.view==='cjoin'?viewJoin(bot): S.view==='count'?viewCount(bot): S.view==='rate'?viewRate(bot): S.view==='connect'?viewConnect():viewHome();
+           S.view==='settings'?viewSettings(): S.view==='setup'?viewSetup(bot): S.view==='collect'?viewCollect(bot): S.view==='cjoin'?viewJoin(bot): S.view==='count'?viewCount(bot): S.view==='rate'?viewRate(bot): S.view==='export'?viewExport(bot): S.view==='connect'?viewConnect():viewHome();
   }catch(e){ console.error(e); body=[h('div',{class:'err'},'Something went wrong showing this screen: '+e.message),h('button',{onclick:()=>go('home')},'Go to trials')]; }
   view.replaceChildren(...[].concat(body).flat(Infinity).filter(x=>x!=null&&x!==false));
 }
@@ -807,7 +807,7 @@ function viewTrial(){
   S.sessions.filter(s=>isCount(s)&&!s.closed).sort((a,b)=>cmp(b.date,a.date)).forEach(s=>out.push(countCard(t,s,true)));
   out.push(h('button',{class:'primary block big',onclick:()=>startCollection()},'Start data collection'));
   out.push(h('div',{class:'row'},
-    h('button',{class:'grow',onclick:exportTrial,disabled:!S.sessLoaded},'Export to Excel'),
+    h('button',{class:'grow',onclick:startExport,disabled:!S.sessLoaded},'Export to Excel'),
     h('button',{class:'grow',hidden:!canManage(),onclick:()=>openSettings()},'Trial settings')));
   const ss=sortedSessions();
   const sec=h('section',{class:'sec'},h('h2',null,'Data collection days'));
@@ -1607,18 +1607,35 @@ async function deleteCountSession(s){
 }
 
 /* export */
-function countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals){
+function countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals,calc,how){
+  calc=calc||calcOf(t); how=how||[];
   const tm=timingOf(t,s); const E=entriesOf(s.id); const inS=new Set(s.plots); const T=sessTasks(s);
   const st=Object.fromEntries(s.plots.map(k=>[k,plotState(s,E,k)]));
   const nameOf=pid=>(E[pid]&&E[pid].name)||'?';
-  const meanOf=(k,a,plant)=>{ const x=st[k]; const vs=areaFields(s,a).filter(f=>fieldPlant(s,a,f)===plant).map(f=>x.fields[a+'.'+f]); if(!vs.length||vs.some(v=>!v)) return 'NA'; return Math.round(vs.reduce((m,v)=>m+v.v,0)/vs.length*1000)/1000; };
+  const rnd=(x,d)=>Math.round(x*10**d)/10**d;
+  const vals=(k,a,plant)=>{ const x=st[k]; const vs=areaFields(s,a).filter(f=>fieldPlant(s,a,f)===plant).map(f=>x.fields[a+'.'+f]); return !vs.length||vs.some(v=>!v)?null:vs.map(v=>v.v); };
+  const mean=a=>a.reduce((m,v)=>m+v,0)/a.length;
+  const col=(name,desc,fn)=>{ const c=uniq(name); head.push(c); how.push([c,desc]); getters.push(p=>{ if(!inS.has(p.key)) return 'NA'; const v=fn(p); return v==null||Number.isNaN(v)?'NA':v; }); };
   head.push(uniq('date_'+tm)); getters.push(()=>s.date);
-  if(T.includes('crop')) rowPlants(s).forEach(pl=>{ head.push(uniq(`${pl}_density_count_${s.crop.len}_${tm}`)); getters.push(p=>inS.has(p.key)?meanOf(p.key,'crop',pl):'NA'); });
-  if(T.includes('weeds')) (s.quad.positions||[]).forEach(pos=>(s.weeds||[]).forEach(sp=>{
-    head.push(uniq(s.quad.size==='plot'?`${sp}_density_count_plot_${tm}`:`${sp}_density_count_${pos==='plot'?'':pos+'_'}${s.quad.size}_${tm}`));
-    getters.push(p=>{ if(!inS.has(p.key)) return 'NA'; const f=st[p.key].fields[pos+'.'+sp]; return f?f.v:'NA'; });
-  }));
-  if(T.includes('heights')) htPlants(s).forEach(pl=>{ head.push(uniq(`${pl}_height_cm_plant_${tm}`)); getters.push(p=>inS.has(p.key)?meanOf(p.key,'height',pl):'NA'); });
+  if(T.includes('crop')){ const len=s.crop.len, L=lenOf(calc,len), sp=Number(calc.rowSpacing)/100;
+    rowPlants(s).forEach(pl=>{ const C=calc.crop;
+      if(C.includes('raw')) for(let r=1;r<=s.crop.rows;r++) col(`${pl}_density_count_row${r}_${len}_${tm}`,`${pl} counted in row ${r} (${len} of row)`,p=>{ const f=st[p.key].fields[`crop.${s.crop.plants?pl+'_r'+r:'r'+r}`]; return f?f.v:null; });
+      if(C.includes('avg')) col(`${pl}_density_count_${len}_${tm}`,`mean of ${s.crop.rows} rows, plants per ${len} of row`,p=>{ const v=vals(p.key,'crop',pl); return v&&rnd(mean(v),3); });
+      if(C.includes('perm')&&!(L===1&&C.includes('avg'))) col(`${pl}_density_count_1m_${tm}`,`mean of ${s.crop.rows} rows ÷ ${L??'?'} m row length = plants per m of row`,p=>{ const v=vals(p.key,'crop',pl); return v&&L?rnd(mean(v)/L,2):null; });
+      if(C.includes('m2')) col(`${pl}_density_count_m2_${tm}`,`mean of ${s.crop.rows} rows ÷ (${L??'?'} m row length × ${sp>0?sp:'?'} m row spacing) = plants per m²`,p=>{ const v=vals(p.key,'crop',pl); return v&&L&&sp>0?rnd(mean(v)/(L*sp),1):null; });
+    }); }
+  if(T.includes('weeds')){ const W=calc.weeds, pos=s.quad.positions||[], size=s.quad.size, A=areaOf(calc,size);
+    const qv=(p,sp)=>{ const v=pos.map(q=>st[p.key].fields[q+'.'+sp]); return v.some(x=>!x)?null:v.map(x=>x.v); };
+    (s.weeds||[]).forEach(sp=>{
+      if(W.includes('raw')||(W.includes('avg')&&pos.length===1)) pos.forEach(q=>col(size==='plot'?`${sp}_density_count_plot_${tm}`:`${sp}_density_count_${q==='plot'?'':q+'_'}${size}_${tm}`,`${sp} counted in the ${q==='plot'?'':q+' '}${size} quadrat`,p=>{ const f=st[p.key].fields[q+'.'+sp]; return f?f.v:null; }));
+      if(W.includes('avg')&&pos.length>1) col(`${sp}_density_count_${size}_${tm}`,`mean of ${pos.join(' and ')} quadrats, plants per ${size}`,p=>{ const v=qv(p,sp); return v&&rnd(mean(v),3); });
+      if(W.includes('m2')&&!(A===1&&pos.length===1&&size==='m2')) col(`${sp}_density_count_m2_${tm}`,`mean of ${pos.length>1?pos.join(' and ')+' quadrats':'the quadrat'} ÷ ${A??'?'} m² = plants per m²`,p=>{ const v=qv(p,sp); return v&&A?rnd(mean(v)/A,1):null; });
+    }); }
+  if(T.includes('heights')) htPlants(s).forEach(pl=>{ const H=calc.heights;
+    if(H.includes('raw')) for(let i=1;i<=s.heights.n;i++) col(`${pl}_height_plant${i}_cm_plant_${tm}`,`height of ${pl} plant ${i}, cm`,p=>{ const f=st[p.key].fields[`height.${s.heights.plants?pl+'_h'+i:'h'+i}`]; return f?f.v:null; });
+    if(H.includes('avg')) col(`${pl}_height_cm_plot_${tm}`,`mean height of ${s.heights.n} ${pl} plants, cm`,p=>{ const v=vals(p.key,'height',pl); return v&&rnd(mean(v),1); });
+    if(H.includes('max')) col(`${pl}_height_max_cm_plot_${tm}`,`tallest of ${s.heights.n} ${pl} plants, cm`,p=>{ const v=vals(p.key,'height',pl); return v&&Math.max(...v); });
+  });
   head.push(uniq('recorder_'+tm)); getters.push(p=>{ if(!inS.has(p.key)) return 'NA'; const w=st[p.key].who; return w.length?w.map(nameOf).join('/'):'NA'; });
   const R={}; s.plots.forEach(k=>{ if(st[k].notes.length) R[k]={note:st[k].notes.join(' | ')}; }); notes.push({tm,R});
   for(const [pid,e] of Object.entries(E)) for(const [k,c] of Object.entries(e.counts||{})){
@@ -1629,6 +1646,84 @@ function countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals){
         raw.push([...idVals(p),s.date,tm,isC?'row'+fieldIndex(f):isH?'plant'+fieldIndex(f):(s.quad.size==='plot'?'plot':a),isC||isH?fieldPlant(s,a,f):f,isH?'height':'density',v,isH?'cm':'count',isC?s.crop.len:isH?'plant':s.quad.size,nameOf(pid)]); } } }
 }
 
+/* export calculations: what each raw measurement becomes in the data sheet */
+const CALC_OPTS={
+  crop:{title:'Row counts',q:'How should row counts go in the data sheet?',opts:[
+    ['raw','Each row as counted','One column per row'],
+    ['avg','Average per row','Plants per row, for the row length counted'],
+    ['perm','Plants per metre of row','Average ÷ row length'],
+    ['m2','Plants per m²','Average ÷ (row length × row spacing). Needs the row spacing.']]},
+  weeds:{title:'Quadrat counts',q:'How should quadrat counts go in the data sheet?',opts:[
+    ['raw','Each quadrat as counted','Front and back in their own columns'],
+    ['avg','Average of the quadrats','Plants per quadrat'],
+    ['m2','Plants per m²','Average ÷ quadrat area']]},
+  heights:{title:'Plant heights',q:'How should plant heights go in the data sheet?',opts:[
+    ['raw','Each plant as measured','One column per plant'],
+    ['avg','Average plot height','Mean of the plants measured, in cm'],
+    ['max','Tallest plant','Tallest of the plants measured, in cm']]}
+};
+const CALC_DEFAULT={crop:['avg'],weeds:['raw'],heights:['avg']};
+const codeNum=d=>d.length>1&&d[0]==='0'?Number('0.'+d.slice(1)):Number(d);
+function lenOf(calc,code){ const m=String(code||'').match(/^(\d+)(cm|m)$/); if(m) return m[2]==='cm'?codeNum(m[1])/100:codeNum(m[1]); const v=Number((calc.sizes||{})[code]); return v>0?v:null; }
+function areaOf(calc,code){
+  if(code==='m2') return 1;
+  const m=String(code||'').match(/^(\d+)m2$/); if(m) return codeNum(m[1]);
+  if(code==='plot'){ const a=Number(calc.plotLen)*Number(calc.plotWid); return a>0?a:null; }
+  const v=Number((calc.sizes||{})[code]); return v>0?v:null;
+}
+function calcOf(t){ const c=JSON.parse(JSON.stringify(t.calc||{})); for(const k in CALC_DEFAULT) if(!Array.isArray(c[k])||!c[k].length) c[k]=CALC_DEFAULT[k].slice(); c.sizes=c.sizes||{}; return c; }
+function countTypes(){ const T=new Set(); sortedSessions().filter(isCount).forEach(s=>sessTasks(s).forEach(k=>T.add(k))); return ['crop','weeds','heights'].filter(k=>T.has(k)); }
+// numbers the chosen calculations still need
+function calcNeeds(c){
+  const need=[]; const ss=sortedSessions().filter(isCount);
+  const lens=new Set(), areas=new Set();
+  ss.forEach(s=>{ const T=sessTasks(s);
+    if(T.includes('crop')&&(c.crop.includes('perm')||c.crop.includes('m2'))) lens.add(s.crop.len);
+    if(T.includes('weeds')&&c.weeds.includes('m2')) areas.add(s.quad.size); });
+  if(ss.some(s=>sessTasks(s).includes('crop'))&&c.crop.includes('m2')) need.push({k:'rowSpacing',label:'Row spacing (cm)',hint:'Distance between crop rows',ok:Number(c.rowSpacing)>0});
+  if(areas.has('plot')) need.push({k:'plot',label:'Plot size (m)',hint:'Length and width of the area counted',ok:areaOf(c,'plot')!=null});
+  lens.forEach(code=>{ if(!/^(\d+)(cm|m)$/.test(code)) need.push({k:'size',code,label:`How long is a “${code}” row? (m)`,ok:lenOf(c,code)!=null}); });
+  areas.forEach(code=>{ if(code!=='plot'&&code!=='m2'&&!/^(\d+)m2$/.test(code)) need.push({k:'size',code,label:`How big is a “${code}” quadrat? (m²)`,ok:areaOf(c,code)!=null}); });
+  return need;
+}
+function saveCalc(t,c){ t.calc=c; queuePatch('trials/'+S.tid,{calc:c}); }
+function startExport(){
+  const t=trial(); if(!t) return;
+  if(!countTypes().length) return exportTrial();
+  S.ex={step:0,calc:calcOf(t)}; go('export');
+}
+function viewExport(bot){
+  const t=trial(), E=S.ex; if(!t||!E) return h('p',{class:'muted'},'Opening…');
+  const types=countTypes(); const c=E.calc; const need=calcNeeds(c);
+  const steps=[...types.map(k=>CALC_OPTS[k].title),...(need.length?['Numbers needed']:[]),'Review'];
+  const i=Math.min(E.step,steps.length-1); const step=n=>{ E.step=n; render(); window.scrollTo(0,0); };
+  const out=[wizTop(steps,i)];
+  const doExport=()=>{ const miss=calcNeeds(c).find(x=>!x.ok); if(miss){ toast('Fill in: '+miss.label); return step(types.length); } saveCalc(t,c); exportTrial(c); };
+  const next=()=>{ if(i<types.length&&!c[types[i]].length) return toast('Pick at least one.'); if(i===types.length&&need.length){ const miss=calcNeeds(c).find(x=>!x.ok); if(miss) return toast('Fill in: '+miss.label); } if(i<steps.length-1) step(i+1); else doExport(); };
+  wizBar(bot,()=>{ if(i===0) go('trial'); else step(i-1); },next,i===steps.length-1?'Export to Excel':'Next');
+  if(i<types.length){
+    const k=types[i], o=CALC_OPTS[k];
+    out.push(h('h1',null,o.q),h('p',{class:'muted'},'Pick one or more. Each becomes its own column. The raw_data sheet always keeps every value as entered.'),
+      o.opts.map(([v,l,sub])=>choice('ex-'+k+'-'+v,c[k].includes(v),l,sub,()=>{ c[k]=c[k].includes(v)?c[k].filter(x=>x!==v):o.opts.map(x=>x[0]).filter(x=>x===v||c[k].includes(x)); render(); })));
+  } else if(need.length&&i===types.length){
+    const num=(id,val,on,ph)=>h('input',{type:'number',id,inputmode:'decimal',min:0,step:'any',placeholder:ph,value:val??'',style:'max-width:160px',oninput:e=>on(e.target.value===''?null:Number(e.target.value))});
+    out.push(h('h1',null,'A few numbers for the calculations'),h('p',{class:'muted'},'These are saved with the trial, so you only enter them once.'),
+      need.map(x=>h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},x.label),x.hint?h('span',{class:'muted',style:'font-size:14px'},x.hint):null,
+        x.k==='rowSpacing'?num('ex-rs',c.rowSpacing,v=>c.rowSpacing=v,'30'):
+        x.k==='plot'?h('div',{class:'row'},num('ex-pl',c.plotLen,v=>c.plotLen=v,'Length'),h('span',null,'×'),num('ex-pw',c.plotWid,v=>c.plotWid=v,'Width')):
+        num('ex-sz-'+x.code,c.sizes[x.code],v=>c.sizes[x.code]=v,''))));
+  } else {
+    const row=(label,val,to)=>h('button',{class:'sumrow',onclick:()=>step(to)},h('span',null,label),h('b',null,val),h('i',{'aria-hidden':'true'},'Change'));
+    const nm=(k,v)=>CALC_OPTS[k].opts.find(x=>x[0]===v)[1];
+    out.push(h('h1',null,'Ready to export'),
+      h('div',{class:'panel',style:'gap:0;padding-block:4px'},
+        types.map((k,j)=>row(CALC_OPTS[k].title,c[k].map(v=>nm(k,v)).join(', '),j)),
+        need.length?row('Numbers',need.map(x=>x.k==='rowSpacing'?`${c.rowSpacing} cm rows`:x.k==='plot'?`${c.plotLen} × ${c.plotWid} m plots`:`${x.code} = ${c.sizes[x.code]}`).join(', '),types.length):null),
+      h('p',{class:'muted'},'Ratings export as entered. A calculations sheet lists how each column was worked out.'));
+  }
+  return out;
+}
+
 /* ---------- export ---------- */
 const safeName=s=>String(s).replace(/[\\/:*?"<>|]+/g,'').replace(/\s+/g,' ').trim()||'trial';
 function saveFile(filename,blob){
@@ -1636,8 +1731,8 @@ function saveFile(filename,blob){
   a.href=url; a.download=filename; document.body.append(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
-function exportTrial(){
-  const t=trial(); const P=parsed(t); const ss=sortedSessions();
+function exportTrial(calc){
+  const t=trial(); const P=parsed(t); const ss=sortedSessions(); calc=calc&&calc.crop?calc:calcOf(t); const how=[];
   if(typeof XLSX==='undefined') return toast('The spreadsheet writer didn’t load. Check the connection and reopen the app.');
   // ID columns first (year, site, then the trial sheet's own ID and treatment columns), measurements, notes last.
   const lower=P.headers.map(x=>x.toLowerCase());
@@ -1651,7 +1746,7 @@ function exportTrial(){
   const idHead=['year','site',...P.headers.filter(x=>!['year','site'].includes(x.toLowerCase()))];
   const idVals=p=>[/^\d+$/.test(yr)?Number(yr):yr,t.site||'NA',...P.headers.filter(x=>!['year','site'].includes(x.toLowerCase())).map(hd=>p.v[hd]??null)];
   ss.forEach(s=>{
-    if(isCount(s)) return countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals);
+    if(isCount(s)) return countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals,calc,how);
     const tm=timingOf(t,s), R=ratingsOf(s), inS=new Set(s.plots);
     head.push(uniq('date_'+tm)); getters.push(()=>s.date);
     s.vars.forEach(vid=>{ const v=t.vars.find(x=>x.id===vid); head.push(uniq(vcode(v)+'_'+tm));
@@ -1665,6 +1760,7 @@ function exportTrial(){
   ws['!cols']=head.map((_,i)=>({wch:Math.min(40,Math.max(6,...aoa.slice(0,200).map(r=>String(r[i]??'').length))+1)}));
   XLSX.utils.book_append_sheet(wb,ws,'data');
   const addSheet=(aoa2,name)=>{ const w2=XLSX.utils.aoa_to_sheet(aoa2); w2['!cols']=aoa2[0].map((_,i)=>({wch:Math.min(40,Math.max(6,...aoa2.slice(0,200).map(r=>String(r[i]??'').length))+1)})); XLSX.utils.book_append_sheet(wb,w2,name); };
+  if(how.length) addSheet([['column','how it was worked out'],...how],'calculations');
   if(ss.some(isCount)) addSheet([[...idHead,'date','timing','sample_area','plant','measure','value','unit','basis','recorder'],...raw],'raw_data');
   const appName=s=>s.timing==='dae'?'emergence':((t.apps||[]).find(a=>a.id===(refAppFor(t,s)||{}).id)||{name:'NA'}).name;
   addSheet([['date','type','timing','counted_from','people','plots_done','plots_selected','plot_handout','measured','plots_filter'],
@@ -1692,6 +1788,7 @@ async function downloadPhotos(s){
 function canManage(){ return !CFG||CFG.role!=='crew'; }
 function watchEntries(){}
 function saveTrialCodes(t){ queuePatch(trialPath(S.tid),{codes:t.codes}); }
+function saveCalc(t,c){ t.calc=c; queuePatch(trialPath(S.tid),{calc:c}); }
 function stopEntries(){}
 function entriesOf(sid){ return JSON.parse(JSON.stringify(S.entries[sid]||{})); }
 function createCountSession(){

@@ -176,6 +176,8 @@ button.icon{min-height:44px;padding:0;font-size:22px;color:var(--muted)}
 .stp b{font-family:var(--f-data);font-size:17px}
 .stp.done b{color:var(--accent)}
 .stp.cur{border-color:var(--ink);border-width:2px}
+.pastbox{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding:8px 12px;border:1px dashed var(--line);border-radius:10px;font-size:15px}
+.pastbox small{flex:1 1 100%;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .vgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .vbtn{min-height:60px;padding:0;font-family:var(--f-data);font-size:21px;font-weight:700;border-radius:12px;border:2px solid transparent}
 .vbtn.t-good{background:var(--accent-soft);color:var(--accent)}
@@ -890,14 +892,14 @@ const SETUP_STEPS=['Photos','Date','Variables','Walking path','Plots','Review'];
 function startSetup(){
   const t=trial(); const last=ratingSessions().slice(-1)[0];
   S.setup={step:0,date:todayISO(),vars:t.vars.map(v=>v.id),photos:null,walk:pref.get('walk','serp'),startRep:pref.get('startRep','first'),startRow:pref.get('startRow','low'),
-    blind:false,levels:{},text:'',open:{},last:last||null};
+    blind:false,prev:false,levels:{},text:'',open:{},last:last||null};
   { const a=refAppFor(t,{date:S.setup.date}); S.setup.refApp=a?a.id:''; S.setup.timing=last&&last.timing==='dae'?'dae':'daa'; if(!a&&t.emergence) S.setup.timing='dae'; }
   if(last){ S.setup.vars=last.vars.filter(id=>t.vars.some(v=>v.id===id)); if(!S.setup.vars.length) S.setup.vars=t.vars.map(v=>v.id); }
   go('setup');
 }
 function useLast(t,st){
   const L=st.last; if(!L) return;
-  Object.assign(st,{photos:!!L.photos,walk:L.walk||st.walk,startRep:L.startRep||st.startRep,startRow:L.startRow||st.startRow,blind:!!L.blind,
+  Object.assign(st,{photos:!!L.photos,walk:L.walk||st.walk,startRep:L.startRep||st.startRep,startRow:L.startRow||st.startRow,blind:!!L.blind,prev:!!L.prev,
     levels:JSON.parse(JSON.stringify(L.levels||{})),text:L.text||'',timing:L.timing==='dae'?'dae':'daa'});
   const vs=(L.vars||[]).filter(id=>t.vars.some(v=>v.id===id)); if(vs.length) st.vars=vs;
   if(st.timing==='daa'){ const a=(t.apps||[]).find(x=>x.id===L.refApp&&x.date&&days(x.date,st.date)>=0); if(a) st.refApp=a.id; }
@@ -980,7 +982,8 @@ function viewSetup(bot){
       }),
       h('details',{class:'more',open:!!(st.open._text||st.text),ontoggle:e=>{st.open._text=e.target.open;}},h('summary',null,'Search treatments'),
         h('input',{type:'text',id:'s-text',style:'margin-top:10px',value:st.text,placeholder:'Solo',oninput:e=>{ st.text=e.target.value; const c=document.getElementById('sel-count'); if(c) c.textContent=`${selected(t,P,st).length} of ${P.plots.length} plots`; }}))),
-      h('label',{class:'check'},h('input',{type:'checkbox',id:'s-blind',checked:st.blind,onchange:e=>st.blind=e.target.checked}),'Rate blind (hide treatments)'));
+      h('label',{class:'check'},h('input',{type:'checkbox',id:'s-blind',checked:st.blind,onchange:e=>st.blind=e.target.checked}),'Rate blind (hide treatments)'),
+      h('label',{class:'check'},h('input',{type:'checkbox',id:'s-prev',checked:st.prev,onchange:e=>st.prev=e.target.checked}),'Show the last 2 ratings for each plot'));
   }
   if(i===5){
     const row=(label,val,to)=>h('button',{class:'sumrow',onclick:()=>step(to)},h('span',null,label),h('b',null,val),h('i',{'aria-hidden':'true'},'Change'));
@@ -990,14 +993,14 @@ function viewSetup(bot){
         row('Photos',st.photos?'Yes':'No',0),
         row('Rating',st.vars.map(varName).join(', ')||'Nothing picked',2),
         row('Path',`${st.walk==='serp'?'Serpentine':'Same direction'} · ${pathText(t,P,st).split(',')[0]}`,3),
-        row('Plots',`${sel.length} of ${P.plots.length}`+(filterDesc(st)!=='All plots'?` · ${filterDesc(st)}`:'')+(st.blind?' · blind':''),4)),
+        row('Plots',`${sel.length} of ${P.plots.length}`+(filterDesc(st)!=='All plots'?` · ${filterDesc(st)}`:'')+(st.blind?' · blind':'')+(st.prev?' · last 2 ratings shown':''),4)),
       !tm.ok?h('div',{class:'err'},'Choose what the days are counted from.'):null);
   }
   return out;
 }
 async function createSession(){
   const t=trial(), st=S.setup, P=parsed(t); const sel=selected(t,P,st);
-  const doc={date:st.date,vars:st.vars.slice(),photos:!!st.photos,walk:st.walk,startRep:st.startRep,startRow:st.startRow,blind:!!st.blind,levels:JSON.parse(JSON.stringify(st.levels||{})),text:st.text||'',
+  const doc={date:st.date,vars:st.vars.slice(),photos:!!st.photos,walk:st.walk,startRep:st.startRep,startRow:st.startRow,blind:!!st.blind,prev:!!st.prev,levels:JSON.parse(JSON.stringify(st.levels||{})),text:st.text||'',
     timing:st.timing==='dae'?'dae':'daa',refApp:st.timing==='dae'?'':st.refApp,filter:filterDesc(st),plots:sel.map(p=>p.key),ratings:{},pos:0,createdAt:Date.now()};
   const sid=newId('s'); putDoc(sessPath(sid),doc); S.idx=0; go('rate',{sid});
 }
@@ -1015,6 +1018,18 @@ function shortVar(v){
   return `${PL[v.plant]||v.plant} ${M[v.meas]||v.meas}`+(v.pos?` (${v.pos})`:'');
 }
 function orderedVals(v){ const rev=v&&v.meas==='control'; return scaleGroups(v).flatMap(g=>(rev?g.vals.slice().reverse():g.vals).map(x=>({x,tone:g.tone}))); }
+function pastRatings(t,s,key,vid){
+  const older=x=>x.date<s.date||(x.date===s.date&&(x.createdAt||0)<(s.createdAt||0));
+  return ratingSessions().filter(x=>x.id!==s.id&&x.date&&older(x)&&(x.vars||[]).includes(vid))
+    .map(x=>{ const r=ratingsOf(x)[key]; return r&&r[vid]!=null?{s:x,v:r[vid]}:null; }).filter(Boolean)
+    .sort((a,b)=>a.s.date<b.s.date?1:a.s.date>b.s.date?-1:(b.s.createdAt||0)-(a.s.createdAt||0)).slice(0,2);
+}
+function pastBox(t,s,key,vid){
+  const past=pastRatings(t,s,key,vid);
+  const sd=iso=>{ const [y,m,d]=iso.split('-').map(Number); return new Date(y,m-1,d).toLocaleDateString(undefined,{month:'short',day:'numeric'}); };
+  return h('div',{class:'pastbox'},h('small',null,'Last ratings'),
+    past.length?past.map(p=>h('span',null,h('b',null,`${p.v}%`),` ${sd(p.s.date)} · ${timingWords(t,p.s).replace(/ \(.*\)$/,'')}`)):h('span',{class:'muted'},'None yet for this plot'));
+}
 function viewRate(bot){
   const t=trial(), s=session();
   if(!t||!s) return h('p',{class:'muted'},S.sessLoaded?'This rating date no longer exists.':'Opening…');
@@ -1091,6 +1106,7 @@ function viewRate(bot){
     out.push(h('div',{class:'sec',style:'gap:12px'},
       h('div',{class:'row',style:'align-items:center'},h('h1',{class:'q grow'},vfriendly(v)),
         val!=null?h('button',{class:'small ghost',onclick:()=>setVal(cur,null)},'Clear'):null),
+      s.prev?pastBox(t,s,key,cur):null,
       val!=null?h('span',{class:'cat'+(c?' t-'+c.tone:''),style:'align-self:flex-start'},`${val}%`+(c?` · ${c.label.split(' · ')[0]}`:'')):h('span',{class:'muted',style:'font-size:14px'},'Tap a value (%)'),
       h('div',{class:'vgrid'},vals.map(({x,tone})=>h('button',{class:'vbtn t-'+tone,'aria-pressed':String(val===x),onclick:()=>setVal(cur,x)},x)),
         S.other?null:h('button',{class:'vbtn other',style:`grid-column:span ${span}`,onclick:()=>{S.other=true;render();setTimeout(()=>{const e=document.getElementById('x-other');if(e)e.focus();},60);}},'Other…')),

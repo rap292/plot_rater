@@ -1142,24 +1142,26 @@ function removePhoto(key,path){
 }
 
 /* ---------- data collection days (counts and heights) ---------- */
-const CROPS=[['lentil','Lentil'],['pea','Field pea']];
-const WEEDS=[['kochia','Kochia'],['wildoat','Wild oat'],['foxtail','Green foxtail'],['volunteer','Volunteer crop'],['weeds','Other weeds']];
-const QUADS=[['025m2','0.25 m²'],['05m2','0.5 m²'],['m2','1 m²']];
-const ROWLEN=[['1m','1 m'],['50cm','50 cm']];
+const QUADS=[['025m2','0.25 m²'],['05m2','0.5 m²'],['m2','1 m²'],['plot','Whole plot']];
+const ROWLEN=[['50cm','50 cm'],['1m','1 m'],['2m','2 m']];
 const POSNAME={front:'Front quadrat',back:'Back quadrat',plot:'Quadrat'};
-const TASKS=[['crop','Crop counts'],['weeds','Weed counts'],['heights','Plant heights']];
+const TASKS=[['crop','Row counts'],['weeds','Quadrat counts'],['heights','Plant heights']];
 const taskName=k=>(TASKS.find(x=>x[0]===k)||[0,k])[1];
-const COLL_STEPS=['Today','Date','Crew','Plots','Review'];
+const COLL_STEPS=['Today','Details','Date','Crew','Plots','Review'];
 S.entries={}; const entUnsub={};
 function myId(){ let id=pref.get('pid',null); if(!id){ id='p'+Date.now().toString(36)+uid().slice(0,4); pref.set('pid',id); } return id; }
 const entPath=(sid,pid)=>`trials/${S.tid}/sessions/${sid}/entries/${pid}.json`;
 const isCount=s=>s&&s.type==='counts';
 const ratingSessions=()=>sortedSessions().filter(s=>!isCount(s));
-const weedName=c=>(WEEDS.find(w=>w[0]===c)||[0,c])[1];
-const cropName=c=>(CROPS.find(w=>w[0]===c)||[0,c])[1];
+const plantName=c=>{ const p=PLANTS.find(x=>x[0]===c); return p?p[1].replace(' (crop)','').replace('All weeds pooled','All weeds'):c; };
+const weedName=plantName, cropName=plantName;
+function plantOpts(t){ return [...PLANTS.map(([c])=>[c,plantName(c)]),...(((t&&t.codes&&t.codes.plant)||[]).filter(c=>!PLANTS.some(p=>p[0]===c)).map(c=>[c,c]))]; }
+const rowPlants=s=>(s&&s.crop&&(s.crop.plants||(s.crop.plant?[s.crop.plant]:[])))||[];
+const htPlants=s=>(s&&s.heights&&(s.heights.plants||(s.heights.plant?[s.heights.plant]:[])))||[];
+const listText=a=>a.length<3?a.join(' and '):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
 const lenName=c=>(ROWLEN.find(x=>x[0]===c)||[0,c])[1];
 const quadName=c=>(QUADS.find(x=>x[0]===c)||[0,c])[1];
-function sessTasks(s){ if(s.tasks) return s.tasks; const o=[]; if(s.crop&&s.crop.plant&&s.crop.rows>0) o.push('crop'); if(s.quad&&(s.quad.positions||[]).length) o.push('weeds'); return o; }
+function sessTasks(s){ if(s.tasks) return s.tasks; const o=[]; if(rowPlants(s).length&&s.crop.rows>0) o.push('crop'); if(s.quad&&(s.quad.positions||[]).length) o.push('weeds'); return o; }
 function planOf(t){ return t.plan||{}; }
 function watchEntries(){
   const want=new Set(S.sessions.filter(isCount).map(s=>s.id));
@@ -1184,7 +1186,13 @@ function areaList(s,tasks){
   if(T.includes('heights')) a.push('height');
   return a;
 }
-function areaFields(s,a){ return a==='crop'?Array.from({length:s.crop.rows},(_,i)=>'r'+(i+1)):a==='height'?Array.from({length:s.heights.n},(_,i)=>'h'+(i+1)):(s.weeds||[]); }
+function areaFields(s,a){
+  if(a==='crop') return s.crop.plants?s.crop.plants.flatMap(p=>Array.from({length:s.crop.rows},(_,i)=>p+'_r'+(i+1))):Array.from({length:s.crop.rows},(_,i)=>'r'+(i+1));
+  if(a==='height') return s.heights.plants?s.heights.plants.flatMap(p=>Array.from({length:s.heights.n},(_,i)=>p+'_h'+(i+1))):Array.from({length:s.heights.n},(_,i)=>'h'+(i+1));
+  return s.weeds||[];
+}
+function fieldPlant(s,a,f){ const m=String(f).match(/^(.+)_[rh]\d+$/); return m?m[1]:(a==='crop'?rowPlants(s)[0]:htPlants(s)[0]); }
+function fieldIndex(f){ const m=String(f).match(/[rh](\d+)$/); return m?Number(m[1]):1; }
 function fieldsFor(s,tasks){ return areaList(s,tasks).flatMap(a=>areaFields(s,a).map(f=>a+'.'+f)); }
 function plotState(s,E,key){
   const fields={}, who=new Set(), notes=[];
@@ -1201,34 +1209,52 @@ function plotState(s,E,key){
 const initials=name=>String(name||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,3).toUpperCase()||'?';
 
 /* season plan (trial settings + import) */
+function normPlan(pl){
+  if(pl.crop&&!pl.crop.plants) pl.crop={plants:pl.crop.plant?[pl.crop.plant]:['lentil'],rows:pl.crop.rows||2,len:pl.crop.len||'1m'};
+  if(pl.heights&&!pl.heights.plants) pl.heights={plants:pl.heights.plant?[pl.heights.plant]:['lentil'],n:pl.heights.n||5};
+  return pl;
+}
+function basisPicker(id,cur,opts,onpick,custom){
+  const known=opts.some(o=>o[0]===cur);
+  return h('div',{class:'sec',style:'gap:8px'},
+    h('div',{class:'chips'},opts.map(([c,l])=>h('button',{class:'chip','aria-pressed':String(cur===c),onclick:()=>onpick(c)},l)),
+      !known&&cur?h('button',{class:'chip','aria-pressed':'true'},cur):null),
+    h('div',{class:'row'},h('input',{type:'text',id,placeholder:custom,autocapitalize:'none',style:'flex:1;min-width:120px;max-width:220px'}),
+      h('button',{class:'small',onclick:()=>{ const v=(document.getElementById(id).value||'').trim().toLowerCase(); if(!/^[a-z0-9]+$/.test(v)) return toast('Use lowercase letters and digits only, as in the column key.'); onpick(v); }},'Use custom basis')));
+}
+function plantPicker(id,t,sel,onchange){
+  return h('div',{class:'chips',id},plantOpts(t).map(([c,l])=>{ const on=sel.includes(c);
+    return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>onchange(on?sel.filter(x=>x!==c):plantOpts(t).map(x=>x[0]).filter(x=>x===c||sel.includes(x)))},l); }));
+}
+function measureEditor(pl,k,t,pre){
+  if(k==='crop') return h('div',{class:'sec',style:'gap:8px'},
+    h('span',{class:'flabel'},'Plants counted in each row'),plantPicker(pre+'-rp',t,pl.crop.plants,v=>{pl.crop.plants=v;render();}),
+    h('span',{class:'flabel'},'Rows per plot'),seg(pre+'-rows',pl.crop.rows,[[1,'1'],[2,'2'],[3,'3'],[4,'4']],v=>{pl.crop.rows=v;render();}),
+    h('span',{class:'flabel'},'Row length (basis)'),basisPicker(pre+'-len',pl.crop.len,ROWLEN,v=>{pl.crop.len=v;render();},'75cm'));
+  if(k==='weeds') return h('div',{class:'sec',style:'gap:8px'},
+    h('span',{class:'flabel'},'Plants counted'),plantPicker(pre+'-wp',t,pl.weeds.species,v=>{pl.weeds.species=v;render();}),
+    h('span',{class:'flabel'},'Area counted (basis)'),basisPicker(pre+'-size',pl.weeds.size,QUADS,v=>{ pl.weeds.size=v; if(v==='plot') pl.weeds.positions=['plot']; else if(pl.weeds.positions.join()==='plot') pl.weeds.positions=['front','back']; render(); },'1m2'),
+    pl.weeds.size==='plot'?null:h('div',{class:'sec',style:'gap:8px'},h('span',{class:'flabel'},'Quadrats per plot'),
+      h('div',{class:'chips'},[['front','Front'],['back','Back'],['plot','One per plot']].map(([p,l])=>{ const on=pl.weeds.positions.includes(p); return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>{ pl.weeds.positions=on?pl.weeds.positions.filter(x=>x!==p):['front','back','plot'].filter(x=>x===p||pl.weeds.positions.includes(x)); render(); }},l); }))));
+  if(k==='heights') return h('div',{class:'sec',style:'gap:8px'},
+    h('span',{class:'flabel'},'Plants measured'),plantPicker(pre+'-hp',t,pl.heights.plants,v=>{pl.heights.plants=v;render();}),
+    h('span',{class:'flabel'},'Plants measured per plot, for each'),seg(pre+'-hn',pl.heights.n,[[3,'3'],[5,'5'],[10,'10']],v=>{pl.heights.n=v;render();}));
+  return null;
+}
 function planFields(d){
-  const pl=d.plan||(d.plan={});
-  const card=(key,title,sub,body,make)=>h('div',{class:'panel'},
-    h('div',{class:'row'},h('div',{class:'grow sec',style:'gap:0'},h('b',null,title),h('span',{class:'muted',style:'font-size:14px'},pl[key]?sub():'Not collected this season')),
-      h('button',{class:'small'+(pl[key]?' ghost':''),onclick:()=>{ if(pl[key]) delete pl[key]; else pl[key]=make(); render(); }},pl[key]?'Remove':'Add')),
-    pl[key]?body():null);
-  return h('div',{class:'sec',style:'gap:10px'},
-    card('crop','Crop counts',()=>`${cropName(pl.crop.plant)} · ${pl.crop.rows} × ${lenName(pl.crop.len)} rows`,()=>h('div',{class:'sec',style:'gap:8px'},
-        h('div',{class:'chips'},CROPS.map(([c,l])=>h('button',{class:'chip','aria-pressed':String(pl.crop.plant===c),onclick:()=>{pl.crop.plant=c;render();}},l))),
-        h('div',{class:'grid2'},
-          h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Rows per plot'),seg('pl-rows',pl.crop.rows,[[1,'1'],[2,'2'],[3,'3'],[4,'4']],v=>{pl.crop.rows=v;render();})),
-          h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Row length'),seg('pl-len',pl.crop.len,ROWLEN,v=>{pl.crop.len=v;render();})))),
-      ()=>({plant:'lentil',rows:2,len:'1m'})),
-    card('weeds','Weed counts',()=>`${pl.weeds.species.map(weedName).join(', ')||'No species'} · ${pl.weeds.positions.map(p=>p==='plot'?'one':p).join(' and ')} ${quadName(pl.weeds.size)}`,()=>h('div',{class:'sec',style:'gap:8px'},
-        h('span',{class:'flabel'},'Species'),
-        h('div',{class:'chips'},WEEDS.map(([c,l])=>{ const on=pl.weeds.species.includes(c); return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>{ pl.weeds.species=on?pl.weeds.species.filter(x=>x!==c):WEEDS.map(w=>w[0]).filter(x=>x===c||pl.weeds.species.includes(x)); render(); }},l); })),
-        h('span',{class:'flabel'},'Quadrats'),
-        h('div',{class:'chips'},[['front','Front'],['back','Back'],['plot','One per plot']].map(([p,l])=>{ const on=pl.weeds.positions.includes(p); return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>{ pl.weeds.positions=on?pl.weeds.positions.filter(x=>x!==p):['front','back','plot'].filter(x=>x===p||pl.weeds.positions.includes(x)); render(); }},l); })),
-        seg('pl-size',pl.weeds.size,QUADS,v=>{pl.weeds.size=v;render();})),
-      ()=>({species:['kochia'],positions:['front','back'],size:'025m2'})),
-    card('heights','Plant heights',()=>`${cropName(pl.heights.plant)} · ${pl.heights.n} plants per plot · cm`,()=>h('div',{class:'sec',style:'gap:8px'},
-        h('div',{class:'chips'},CROPS.map(([c,l])=>h('button',{class:'chip','aria-pressed':String(pl.heights.plant===c),onclick:()=>{pl.heights.plant=c;render();}},l))),
-        h('span',{class:'flabel'},'Plants measured per plot'),
-        seg('pl-hn',pl.heights.n,[[3,'3'],[5,'5'],[10,'10']],v=>{pl.heights.n=v;render();})),
-      ()=>({plant:'lentil',n:5})));
+  const pl=normPlan(d.plan||(d.plan={})); const t=d.codes?{codes:d.codes}:trial();
+  const make={crop:()=>({plants:['lentil'],rows:2,len:'1m'}),weeds:()=>({species:['kochia'],positions:['front','back'],size:'025m2'}),heights:()=>({plants:['lentil'],n:5})};
+  return h('div',{class:'sec',style:'gap:10px'},TASKS.map(([k,title])=>h('div',{class:'panel'},
+    h('div',{class:'row'},h('div',{class:'grow sec',style:'gap:0'},h('b',null,title),h('span',{class:'muted',style:'font-size:14px'},pl[k]?taskSummary(pl,k):'Not collected this season')),
+      h('button',{class:'small'+(pl[k]?' ghost':''),onclick:()=>{ if(pl[k]) delete pl[k]; else pl[k]=make[k](); render(); }},pl[k]?'Remove':'Add')),
+    pl[k]?measureEditor(pl,k,t,'pl-'+k):null)),
+    h('p',{class:'muted',style:'font-size:14px'},'These are the defaults. You can change plants and basis when you start each collection.'));
 }
 function planProblems(pl){
-  if(pl.weeds&&(!pl.weeds.species.length||!pl.weeds.positions.length)) return 'Weed counts need at least one species and one quadrat.';
+  if(pl.crop&&!(pl.crop.plants||[]).length) return 'Row counts need at least one plant.';
+  if(pl.weeds&&!pl.weeds.species.length) return 'Quadrat counts need at least one plant.';
+  if(pl.weeds&&!pl.weeds.positions.length) return 'Quadrat counts need at least one quadrat.';
+  if(pl.heights&&!(pl.heights.plants||[]).length) return 'Plant heights need at least one plant.';
   return '';
 }
 
@@ -1236,7 +1262,9 @@ function planProblems(pl){
 function startCollection(){
   const t=trial(); const pl=planOf(t); const last=sortedSessions().filter(isCount).slice(-1)[0];
   const avail=TASKS.map(x=>x[0]).filter(k=>pl[k]);
-  const st={step:0,kind:null,tasks:last?sessTasks(last).filter(k=>avail.includes(k)):avail.slice(),date:todayISO(),timing:last?last.timing||'dae':'dae',refApp:'',
+  const det=normPlan(JSON.parse(JSON.stringify(pl)));
+  if(last){ const L=last; if(pl.crop&&L.crop&&L.crop.plants) det.crop={...L.crop,plants:L.crop.plants.slice()}; if(pl.weeds&&L.weeds&&L.weeds.length&&L.quad) det.weeds={species:L.weeds.slice(),positions:(L.quad.positions||[]).slice(),size:L.quad.size}; if(pl.heights&&L.heights&&L.heights.plants) det.heights={...L.heights,plants:L.heights.plants.slice()}; }
+  const st={det,step:0,kind:null,tasks:last?sessTasks(last).filter(k=>avail.includes(k)):avail.slice(),date:todayISO(),timing:last?last.timing||'dae':'dae',refApp:'',
     crew:last&&last.handout&&last.handout!=='solo'?'crew':'solo',handout:last&&last.handout&&last.handout!=='solo'?last.handout:'free',
     walk:pref.get('walk','serp'),startRep:pref.get('startRep','first'),startRow:pref.get('startRow','low'),levels:{},text:'',open:{}};
   if(st.timing==='daa'||!t.emergence){ const a=refAppFor(t,{date:st.date}); if(a){ st.timing='daa'; st.refApp=a.id; } }
@@ -1255,17 +1283,18 @@ function plotsPicker(t,P,st,out){
   return sel;
 }
 function taskSummary(pl,k){
-  if(k==='crop') return `${cropName(pl.crop.plant)}, ${pl.crop.rows} × ${lenName(pl.crop.len)} rows`;
-  if(k==='weeds') return `${pl.weeds.species.map(weedName).join(', ')} in ${pl.weeds.positions.map(p=>p==='plot'?'one':p).join(' and ')} ${quadName(pl.weeds.size)} quadrats`;
-  if(k==='heights') return `${cropName(pl.heights.plant)}, ${pl.heights.n} plants, cm`;
+  if(k==='crop') return `${listText(rowPlants(pl).map(plantName))}, ${pl.crop.rows} × ${lenName(pl.crop.len)} rows`;
+  if(k==='weeds') return pl.weeds.size==='plot'?`${listText(pl.weeds.species.map(plantName))}, whole plot`:`${listText(pl.weeds.species.map(plantName))} in ${listText(pl.weeds.positions.map(p=>p==='plot'?'one':p))} ${quadName(pl.weeds.size)} quadrats`;
+  if(k==='heights') return `${listText(htPlants(pl).map(plantName))}, ${pl.heights.n} plants each, cm`;
   return '';
 }
 function viewCollect(bot){
   const t=trial(), st=S.coll; if(!t||!st) return h('p',null,'Loading…');
-  const P=parsed(t); const pl=planOf(t); const sel=selected(t,P,st); const tm=setupTiming(t,st);
+  const P=parsed(t); const pl=normPlan(planOf(t)); const D=st.det; const sel=selected(t,P,st); const tm=setupTiming(t,st);
   const i=st.step||0; const step=n=>{ st.step=n; render(); window.scrollTo(0,0); };
   const out=[wizTop(COLL_STEPS,i)];
-  const checks=[()=>!st.tasks.length?'Pick what you’re collecting today.':'',()=>!st.date?'Enter the date.':!tm.ok?'Choose what the days are counted from.':'',()=>'',()=>!sel.length?'No plots match. Widen the selection.':''];
+  const detProblem=()=>{ const sub={}; st.tasks.forEach(k=>sub[k]=D[k]); return planProblems(sub); };
+  const checks=[()=>!st.tasks.length?'Pick what you’re collecting today.':'',detProblem,()=>!st.date?'Enter the date.':!tm.ok?'Choose what the days are counted from.':'',()=>'',()=>!sel.length?'No plots match. Widen the selection.':''];
   const next=()=>{ const why=i<checks.length?checks[i]():''; if(why) return toast(why); if(i<COLL_STEPS.length-1) step(i+1); else { for(let k=0;k<checks.length;k++){ const w=checks[k](); if(w){ toast(w); return step(k); } } if(!S.busy) createCountSession(); } };
   wizBar(bot,()=>{ if(i===0) go('trial'); else step(i-1); },next,i===COLL_STEPS.length-1?(S.busy?'Starting…':'Start collection'):'Next');
   if(i===0){
@@ -1273,10 +1302,15 @@ function viewCollect(bot){
       choice('k-ratings',false,'Visual ratings',t.vars.length?`${t.vars.length} variable${t.vars.length===1?'':'s'} · one rater, on its own day`:'No rating variables set up',()=>startSetup(),!t.vars.length),
       h('span',{class:'flabel',style:'margin-top:8px'},'Counts and measurements (pick one or more)'),
       TASKS.map(([k,l])=>{ const on=st.tasks.includes(k);
-        return choice('k-'+k,on,l,pl[k]?taskSummary(pl,k):'Not in the season plan yet',()=>{ st.tasks=on?st.tasks.filter(x=>x!==k):TASKS.map(x=>x[0]).filter(x=>x===k||st.tasks.includes(x)); render(); },!pl[k]); }),
+        return choice('k-'+k,on,l,pl[k]?taskSummary(D[k]?D:pl,k):'Not in the season plan yet',()=>{ st.tasks=on?st.tasks.filter(x=>x!==k):TASKS.map(x=>x[0]).filter(x=>x===k||st.tasks.includes(x)); if(!D[k]&&pl[k]) D[k]=JSON.parse(JSON.stringify(pl[k])); render(); },!pl[k]); }),
       h('button',{class:'small ghost',style:'align-self:flex-start;color:var(--accent)',onclick:()=>openSettings()},'Change the season plan'));
   }
   if(i===1){
+    out.push(h('h1',null,'Plants and basis'),h('p',{class:'muted'},'Started from the season plan. Changes here apply to this collection only.'));
+    st.tasks.forEach(k=>out.push(h('section',{class:'panel'},h('div',{class:'row'},h('b',{class:'grow'},taskName(k)),
+      h('button',{class:'small ghost',onclick:()=>{ D[k]=JSON.parse(JSON.stringify(pl[k])); render(); }},'Reset to plan')),measureEditor(D,k,t,'d-'+k))));
+  }
+  if(i===2){
     const apps=t.apps||[]; const n0=days(t.emergence,st.date);
     out.push(h('h1',null,'Date'),
       h('label',{class:'fld',for:'k-date'},'Date',h('input',{type:'date',id:'k-date',value:st.date,onchange:e=>{st.date=e.target.value;render();}})),
@@ -1284,7 +1318,7 @@ function viewCollect(bot){
       choice('k-dae',st.timing==='dae','Crop emergence',!t.emergence?'No emergence date entered':n0<0?'Before emergence':`${n0} days after emergence`,()=>{st.timing='dae';render();},!t.emergence||n0<0),
       apps.map(a=>{ const n=days(a.date,st.date); return choice('k-app-'+a.id,st.timing==='daa'&&st.refApp===a.id,a.name,!a.date?'No date entered':n<0?'Applied after this date':`${n} days after application`,()=>{st.timing='daa';st.refApp=a.id;render();},!a.date||n<0); }));
   }
-  if(i===2){
+  if(i===3){
     const gl=P.levels(t.map.group||t.map.rep||'');
     out.push(h('h1',null,'Who’s collecting?'),
       choice('k-solo',st.crew==='solo','Just me','You collect every plot in walking order',()=>{st.crew='solo';render();}),
@@ -1299,27 +1333,31 @@ function viewCollect(bot){
         h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Start at'),seg('k-row',st.startRow,[['low','First plot'],['high','Last plot']],v=>{st.startRow=v;render();}))):null,
       h('p',{class:'pathline'},pathText(t,P,st)+' …'));
   }
-  if(i===3) plotsPicker(t,P,st,out);
-  if(i===4){
+  if(i===4) plotsPicker(t,P,st,out);
+  if(i===5){
     const row=(label,val,to)=>h('button',{class:'sumrow',onclick:()=>step(to)},h('span',null,label),h('b',null,val),h('i',{'aria-hidden':'true'},'Change'));
     out.push(h('h1',null,'Ready to start'),
       h('div',{class:'panel',style:'gap:0;padding-block:4px'},
-        row('Collecting',st.tasks.map(k=>`${taskName(k)}: ${taskSummary(pl,k)}`).join('; '),0),
-        row('Date',`${niceDate(st.date)} · ${tm.label}`,1),
-        row('Crew',st.crew==='solo'?'Just me':`A crew · ${st.handout==='free'?'free pick':'assigned reps'}`,2),
-        row('Plots',`${sel.length} of ${P.plots.length}`+(filterDesc(st)!=='All plots'?` · ${filterDesc(st)}`:''),3)),
+        row('Collecting',st.tasks.map(taskName).join(', '),0),
+        st.tasks.map(k=>row(taskName(k),taskSummary(D,k),1)),
+        row('Date',`${niceDate(st.date)} · ${tm.label}`,2),
+        row('Crew',st.crew==='solo'?'Just me':`A crew · ${st.handout==='free'?'free pick':'assigned reps'}`,3),
+        row('Plots',`${sel.length} of ${P.plots.length}`+(filterDesc(st)!=='All plots'?` · ${filterDesc(st)}`:''),4)),
       h('p',{class:'muted'},st.crew==='crew'?'Next you’ll enter your name and tasks. Others then tap Join on the trial page.':'Next you’ll enter your name, then start.'));
   }
   return out;
 }
-async function createCountSession(){
-  const t=trial(), st=S.coll, P=parsed(t), pl=planOf(t); const sel=selected(t,P,st); const T=st.tasks;
-  const doc={type:'counts',tasks:T.slice(),date:st.date,timing:st.timing,refApp:st.timing==='dae'?'':st.refApp,
-    crop:T.includes('crop')?{...pl.crop}:{plant:'',rows:0,len:'1m'},
-    weeds:T.includes('weeds')?pl.weeds.species.slice():[],quad:T.includes('weeds')?{size:pl.weeds.size,positions:pl.weeds.positions.slice()}:{size:'',positions:[]},
-    heights:T.includes('heights')?{...pl.heights}:null,
+function countDoc(t,st){
+  const T=st.tasks, D=st.det, P=parsed(t); const sel=selected(t,P,st);
+  return {type:'counts',tasks:T.slice(),date:st.date,timing:st.timing,refApp:st.timing==='dae'?'':st.refApp,
+    crop:T.includes('crop')?{plants:D.crop.plants.slice(),rows:D.crop.rows,len:D.crop.len}:{plants:[],rows:0,len:''},
+    weeds:T.includes('weeds')?D.weeds.species.slice():[],quad:T.includes('weeds')?{size:D.weeds.size,positions:D.weeds.size==='plot'?['plot']:D.weeds.positions.slice()}:{size:'',positions:[]},
+    heights:T.includes('heights')?{plants:D.heights.plants.slice(),n:D.heights.n}:null,
     handout:st.crew==='solo'?'solo':st.handout,walk:st.walk,startRep:st.startRep,startRow:st.startRow,levels:JSON.parse(JSON.stringify(st.levels)),text:st.text||'',filter:filterDesc(st),
     plots:sel.map(p=>p.key),lead:myId(),closed:false,createdAt:Date.now()};
+}
+async function createCountSession(){
+  const doc=countDoc(trial(),S.coll);
   S.busy=true; render();
   try{ const ref=db.collection(`trials/${S.tid}/sessions`).doc(); await ref.set(doc); S.busy=false; S.cplot=null; S.join=null; go('cjoin',{sid:ref.id}); }
   catch(e){ S.busy=false; render(); toast(e.code==='invalid_argument'?'Couldn’t start: this account may not have edit access.':'Couldn’t start: '+e.message); }
@@ -1392,7 +1430,7 @@ function heightRow(id,label,val,onset){
       onchange:e=>{ const raw=e.target.value.trim(); if(raw==='') return onset(null); const x=Number(raw); if(isNaN(x)||x<0||x>400){ toast('Enter a height in cm.'); e.target.value=val??''; return; } onset(Math.round(x*10)/10); }}),
     h('span',{class:'muted'},'cm'));
 }
-function areaTitle(s,a){ return a==='crop'?'Crop rows':a==='height'?'Heights':POSNAME[a]; }
+function areaTitle(s,a){ return a==='crop'?'Rows':a==='height'?'Heights':a==='plot'?(s.quad.size==='plot'?'Whole plot':'Quadrat'):POSNAME[a]; }
 function viewCount(bot){
   const t=trial(), s=session();
   if(!t||!s) return h('p',{class:'muted'},S.sessLoaded?'This collection no longer exists.':'Opening…');
@@ -1445,21 +1483,27 @@ function viewCount(bot){
   if(areas.length>1) out.push(h('div',{class:'steps'},areas.map((a,k)=>{ const fs=areaFields(s,a); const n=fs.filter(f=>ps.fields[a+'.'+f]).length;
     return h('button',{class:'stp'+(k===S.cstep?' cur':'')+(n===fs.length?' done':''),onclick:()=>{S.cstep=k;S.warned=null;render();}},h('span',null,areaTitle(s,a)),h('b',null,n===fs.length?'✓':n?`${n}/${fs.length}`:'—')); })));
   const fs=areaFields(s,area); const vs=fs.map(val); const all=vs.every(v=>v!=null); const avg=all?Math.round(vs.reduce((a,b)=>a+b,0)/vs.length*100)/100:null;
+  const byPlant=()=>{ const g=new Map(); fs.forEach(f=>{ const p=fieldPlant(s,area,f); if(!g.has(p)) g.set(p,[]); g.get(p).push(f); }); return [...g]; };
+  const avgOf=list=>{ const v=list.map(val); return v.every(x=>x!=null)?Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/100:null; };
   if(area==='crop'){
-    out.push(h('div',{class:'sec',style:'gap:12px'},
-      h('h1',{class:'q'},`${cropName(s.crop.plant)} plants per ${lenName(s.crop.len)} row`),
-      fs.map((f,k)=>counter('cnt-'+f,`Row ${k+1}`,val(f),v=>setF(f,v))),
-      h('p',{class:'avgline'},all?`Average ${avg}`:'Average shows once every row is counted')));
+    const groups=byPlant(); const one=groups.length===1;
+    out.push(h('div',{class:'sec',style:'gap:16px'},
+      h('h1',{class:'q'},one?`${plantName(groups[0][0])} plants per ${lenName(s.crop.len)} row`:`Plants per ${lenName(s.crop.len)} row`),
+      groups.map(([p,list])=>{ const av=avgOf(list); return h('div',{class:'sec',style:'gap:0'},one?null:h('h2',null,plantName(p)),
+        list.map(f=>counter('cnt-'+f,`Row ${fieldIndex(f)}`,val(f),v=>setF(f,v))),
+        h('p',{class:'avgline'},av!=null?`Average ${av}`:'Average shows once every row is counted')); })));
   } else if(area==='height'){
-    out.push(h('div',{class:'sec',style:'gap:12px'},
-      h('h1',{class:'q'},`${cropName(s.heights.plant)} height`),
-      h('div',{class:'sec',style:'gap:0'},fs.map((f,k)=>heightRow('ht-'+f,`Plant ${k+1}`,val(f),v=>setF(f,v)))),
-      h('p',{class:'avgline'},all?`Average ${avg} cm`:'Average shows once every plant is measured')));
+    const groups=byPlant(); const one=groups.length===1;
+    out.push(h('div',{class:'sec',style:'gap:16px'},
+      h('h1',{class:'q'},one?`${plantName(groups[0][0])} height`:'Plant heights'),
+      groups.map(([p,list])=>{ const av=avgOf(list); return h('div',{class:'sec',style:'gap:0'},one?null:h('h2',null,plantName(p)),
+        list.map(f=>heightRow('ht-'+f,`Plant ${fieldIndex(f)}`,val(f),v=>setF(f,v))),
+        h('p',{class:'avgline'},av!=null?`Average ${av} cm`:'Average shows once every plant is measured')); })));
   } else {
     out.push(h('div',{class:'sec',style:'gap:12px'},
-      h('div',{class:'row',style:'align-items:center'},h('h1',{class:'q grow'},`${POSNAME[area]} (${quadName(s.quad.size)})`),
-        h('button',{class:'small',onclick:()=>{ const o={}; fs.forEach(f=>o[f]=0); queuePatch(path,{counts:{[key]:{[area]:o,t:Date.now()}}}); render(); }},'No weeds')),
-      fs.map(f=>counter('cnt-'+area+'-'+f,weedName(f),val(f),v=>setF(f,v)))));
+      h('div',{class:'row',style:'align-items:center'},h('h1',{class:'q grow'},s.quad.size==='plot'?'Whole plot':`${POSNAME[area]} (${quadName(s.quad.size)})`),
+        h('button',{class:'small',onclick:()=>{ const o={}; fs.forEach(f=>o[f]=0); queuePatch(path,{counts:{[key]:{[area]:o,t:Date.now()}}}); render(); }},'None found')),
+      fs.map(f=>counter('cnt-'+area+'-'+f,plantName(f),val(f),v=>setF(f,v)))));
   }
   if(S.more){
     const myNote=(((E[me].counts||{})[key])||{}).note||'';
@@ -1517,14 +1561,14 @@ function countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals){
   const tm=timingOf(t,s); const E=entriesOf(s.id); const inS=new Set(s.plots); const T=sessTasks(s);
   const st=Object.fromEntries(s.plots.map(k=>[k,plotState(s,E,k)]));
   const nameOf=pid=>(E[pid]&&E[pid].name)||'?';
-  const mean=(k,a)=>{ const x=st[k]; const vs=areaFields(s,a).map(f=>x.fields[a+'.'+f]); if(vs.some(v=>!v)) return 'NA'; return Math.round(vs.reduce((m,v)=>m+v.v,0)/vs.length*1000)/1000; };
+  const meanOf=(k,a,plant)=>{ const x=st[k]; const vs=areaFields(s,a).filter(f=>fieldPlant(s,a,f)===plant).map(f=>x.fields[a+'.'+f]); if(!vs.length||vs.some(v=>!v)) return 'NA'; return Math.round(vs.reduce((m,v)=>m+v.v,0)/vs.length*1000)/1000; };
   head.push(uniq('date_'+tm)); getters.push(()=>s.date);
-  if(T.includes('crop')){ head.push(uniq(`${s.crop.plant}_density_count_${s.crop.len}_${tm}`)); getters.push(p=>inS.has(p.key)?mean(p.key,'crop'):'NA'); }
+  if(T.includes('crop')) rowPlants(s).forEach(pl=>{ head.push(uniq(`${pl}_density_count_${s.crop.len}_${tm}`)); getters.push(p=>inS.has(p.key)?meanOf(p.key,'crop',pl):'NA'); });
   if(T.includes('weeds')) (s.quad.positions||[]).forEach(pos=>(s.weeds||[]).forEach(sp=>{
-    head.push(uniq(`${sp}_density_count_${pos==='plot'?'':pos+'_'}${s.quad.size}_${tm}`));
+    head.push(uniq(s.quad.size==='plot'?`${sp}_density_count_plot_${tm}`:`${sp}_density_count_${pos==='plot'?'':pos+'_'}${s.quad.size}_${tm}`));
     getters.push(p=>{ if(!inS.has(p.key)) return 'NA'; const f=st[p.key].fields[pos+'.'+sp]; return f?f.v:'NA'; });
   }));
-  if(T.includes('heights')){ head.push(uniq(`${s.heights.plant}_height_cm_plant_${tm}`)); getters.push(p=>inS.has(p.key)?mean(p.key,'height'):'NA'); }
+  if(T.includes('heights')) htPlants(s).forEach(pl=>{ head.push(uniq(`${pl}_height_cm_plant_${tm}`)); getters.push(p=>inS.has(p.key)?meanOf(p.key,'height',pl):'NA'); });
   head.push(uniq('recorder_'+tm)); getters.push(p=>{ if(!inS.has(p.key)) return 'NA'; const w=st[p.key].who; return w.length?w.map(nameOf).join('/'):'NA'; });
   const R={}; s.plots.forEach(k=>{ if(st[k].notes.length) R[k]={note:st[k].notes.join(' | ')}; }); notes.push({tm,R});
   for(const [pid,e] of Object.entries(E)) for(const [k,c] of Object.entries(e.counts||{})){
@@ -1532,7 +1576,7 @@ function countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals){
     for(const [a,obj] of Object.entries(c)){ if(a==='t'||a==='note'||!obj||typeof obj!=='object') continue;
       for(const [f,v] of Object.entries(obj)){ if(v==null) continue;
         const isH=a==='height', isC=a==='crop';
-        raw.push([...idVals(p),s.date,tm,isC?'crop_row'+f.slice(1):isH?'plant'+f.slice(1):a,isC?s.crop.plant:isH?s.heights.plant:f,isH?'height':'density',v,isH?'cm':'count',isC?s.crop.len:isH?'plant':s.quad.size,nameOf(pid)]); } } }
+        raw.push([...idVals(p),s.date,tm,isC?'row'+fieldIndex(f):isH?'plant'+fieldIndex(f):(s.quad.size==='plot'?'plot':a),isC||isH?fieldPlant(s,a,f):f,isH?'height':'density',v,isH?'cm':'count',isC?s.crop.len:isH?'plant':s.quad.size,nameOf(pid)]); } } }
 }
 
 /* ---------- export ---------- */
@@ -1575,7 +1619,7 @@ function exportTrial(){
   const appName=s=>s.timing==='dae'?'emergence':((t.apps||[]).find(a=>a.id===(refAppFor(t,s)||{}).id)||{name:'NA'}).name;
   addSheet([['date','type','timing','counted_from','people','plots_done','plots_selected','plot_handout','measured','plots_filter'],
     ...ss.map(s=>{ if(isCount(s)){ const E=entriesOf(s.id); const d=s.plots.filter(k=>plotState(s,E,k).done).length;
-        const T=sessTasks(s); const meas=[T.includes('crop')?`${s.crop.plant} ${s.crop.rows} x ${s.crop.len} rows`:null,T.includes('weeds')?`${(s.weeds||[]).join(', ')} in ${(s.quad.positions||[]).join('/')} ${s.quad.size}`:null,T.includes('heights')?`${s.heights.plant} heights, ${s.heights.n} plants`:null].filter(Boolean).join('; ');
+        const T=sessTasks(s); const meas=[T.includes('crop')?`${rowPlants(s).join(', ')} in ${s.crop.rows} x ${s.crop.len} rows`:null,T.includes('weeds')?`${(s.weeds||[]).join(', ')} in ${(s.quad.positions||[]).join('/')} ${s.quad.size}`:null,T.includes('heights')?`${htPlants(s).join(', ')} heights, ${s.heights.n} plants each`:null].filter(Boolean).join('; ');
         return [s.date,T.map(taskName).join(' + ').toLowerCase(),timingOf(t,s),appName(s),Object.values(E).map(e=>e.name).filter(Boolean).join('; ')||'NA',d,s.plots.length,s.handout==='reps'?'assigned reps':s.handout==='solo'?'one person':'free pick',meas,s.filter||'All plots']; }
       const R=ratingsOf(s); const d=s.plots.filter(k=>plotDone(s,R[k])).length;
       return [s.date,'ratings',timingOf(t,s),appName(s),'NA',d,s.plots.length,s.walk==='serp'?'serpentine':'same direction',s.vars.map(id=>vcode(t.vars.find(v=>v.id===id))).join('; '),s.filter||'All plots']; })],'events');
@@ -1599,14 +1643,7 @@ function watchEntries(){}
 function stopEntries(){}
 function entriesOf(sid){ return JSON.parse(JSON.stringify(S.entries[sid]||{})); }
 function createCountSession(){
-  const t=trial(), st=S.coll, P=parsed(t), pl=planOf(t); const sel=selected(t,P,st); const T=st.tasks;
-  const doc={type:'counts',tasks:T.slice(),date:st.date,timing:st.timing,refApp:st.timing==='dae'?'':st.refApp,
-    crop:T.includes('crop')?{...pl.crop}:{plant:'',rows:0,len:'1m'},
-    weeds:T.includes('weeds')?pl.weeds.species.slice():[],quad:T.includes('weeds')?{size:pl.weeds.size,positions:pl.weeds.positions.slice()}:{size:'',positions:[]},
-    heights:T.includes('heights')?{...pl.heights}:null,
-    handout:st.crew==='solo'?'solo':st.handout,walk:st.walk,startRep:st.startRep,startRow:st.startRow,levels:JSON.parse(JSON.stringify(st.levels)),text:st.text||'',filter:filterDesc(st),
-    plots:sel.map(p=>p.key),lead:myId(),closed:false,createdAt:Date.now()};
-  const sid=newId('c'); putDoc(sessPath(sid),doc); S.cplot=null; S.join=null; go('cjoin',{sid});
+  const doc=countDoc(trial(),S.coll); const sid=newId('c'); putDoc(sessPath(sid),doc); S.cplot=null; S.join=null; go('cjoin',{sid});
 }
 function deleteCountSession(s){
   S.armed=null;

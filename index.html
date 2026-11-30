@@ -187,6 +187,25 @@ button.icon{min-height:44px;padding:0;font-size:22px;color:var(--muted)}
 .camera{min-height:96px;font-size:21px;border-radius:16px}
 .bottom button[aria-pressed="true"]{background:var(--surface-2)}
 @media (max-width:380px){.vbtn{min-height:54px;font-size:18px}}
+
+.counter{display:grid;grid-template-columns:minmax(0,1fr) 64px 88px 64px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.counter:last-of-type{border-bottom:none}
+.clab{font-weight:700;font-size:17px}
+.cbtn{min-height:60px;padding:0;font-size:28px;border-radius:12px;background:var(--surface-2)}
+.cbtn.plus{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.cval{min-height:60px!important;text-align:center;font-family:var(--f-data);font-size:24px!important;font-weight:700;padding:4px!important}
+.avgline{font-family:var(--f-data);font-size:18px;font-weight:700;color:var(--muted)}
+@media (max-width:380px){.counter{grid-template-columns:minmax(0,1fr) 54px 72px 54px}}
+
+.hrow{display:grid;grid-template-columns:minmax(0,1fr) 120px 30px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.hrow:last-child{border-bottom:none}
+.banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 16px;border-radius:14px;background:var(--accent-soft);border:1.5px solid var(--accent)}
+.banner b{color:var(--accent)}
+.qrbox{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.qrimg{width:100%;max-width:300px;image-rendering:pixelated;background:#fff;border-radius:8px;padding:6px}
+.scanvid{width:100%;max-width:420px;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:#000}
+.readybar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px max(16px,env(safe-area-inset-left,0px)) calc(14px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.12)}
+.readybar button{flex:1}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -303,12 +322,14 @@ const trialPath=tid=>`trials/${tid}/trial.json`;
 const sessPath=sid=>`trials/${S.tid}/sessions/${sid}.json`;
 const newId=p=>p+Date.now().toString(36)+uid().slice(0,4);
 function refreshLists(){
-  const trials=[], sess=[];
+  const trials=[], sess=[]; const ents={};
   for(const [p,d] of DOCS){
+    const em=p.match(/^trials\/([^/]+)\/sessions\/([^/]+)\/entries\/([^/]+)\.json$/);
+    if(em){ if(em[1]===S.tid) (ents[em[2]]=ents[em[2]]||{})[em[3]]=d.data; continue; }
     let m=p.match(/^trials\/([^/]+)\/trial\.json$/); if(m){ trials.push(Object.assign({id:m[1]},d.data)); continue; }
     m=p.match(/^trials\/([^/]+)\/sessions\/([^/]+)\.json$/); if(m&&m[1]===S.tid) sess.push(Object.assign({id:m[2]},d.data));
   }
-  S.trials=trials.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)); S.sessions=sess; S.sessLoaded=true; S.trialsLoaded=true;
+  S.trials=trials.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)); S.sessions=sess; S.entries=ents; S.sessLoaded=true; S.trialsLoaded=true;
 }
 function putDoc(path,data){ const old=DOCS.get(path); DOCS.set(path,{data,sha:(old&&old.sha)||REMOTE.get(path)||null,dirty:true}); persistDoc(path); refreshLists(); scheduleSync(); }
 function queuePatch(path,patch){
@@ -350,6 +371,12 @@ async function getFile(path){
   return {sha:j.sha,bytes:dec64(b)};
 }
 function mergeDoc(path,remote,local){
+  if(/\/entries\//.test(path)){
+    const out=JSON.parse(JSON.stringify(remote)); for(const k of Object.keys(local)) if(k!=='counts') out[k]=local[k];
+    out.counts=out.counts||{};
+    for(const [plot,l] of Object.entries(local.counts||{})){ const r=out.counts[plot]; if(!r||(l.t||0)>=(r.t||0)) out.counts[plot]=deepMerge(r?JSON.parse(JSON.stringify(r)):{},l); }
+    return out;
+  }
   if(!/\/sessions\//.test(path)) return local;              // trial settings: this device's edit wins
   const out=JSON.parse(JSON.stringify(remote)); const lr=local.ratings||{}; out.ratings=out.ratings||{};
   for(const k of Object.keys(local)) if(k!=='ratings') out[k]=local[k];
@@ -419,7 +446,7 @@ async function pull(){
     const remote=new Map((tree.tree||[]).filter(x=>x.type==='blob').map(x=>[x.path,x.sha]));
     REMOTE=remote; let changed=false;
     for(const [path,sha] of remote){
-      if(!/^trials\/[^/]+\/(trial\.json|sessions\/[^/]+\.json)$/.test(path)||DELS.has(path)) continue;
+      if(!/^trials\/[^/]+\/(trial\.json|sessions\/[^/]+\.json|sessions\/[^/]+\/entries\/[^/]+\.json)$/.test(path)||DELS.has(path)) continue;
       const d=DOCS.get(path); if(d&&d.sha===sha) continue;
       const data=JSON.parse(td.decode(dec64((await ghJson('GET','git/blobs/'+sha)).content)));
       const now=DOCS.get(path);
@@ -495,10 +522,10 @@ function render(){
   S.pendingRender=false;
   const top=document.getElementById('topbar'), view=document.getElementById('view'), bot=document.getElementById('bottombar');
   const t=trial();
-  if(['trial','setup','settings','rate'].includes(S.view)&&S.trialsLoaded&&!t){ S.view='home'; }
+  if(['trial','setup','settings','rate','collect','cjoin','count'].includes(S.view)&&S.trialsLoaded&&!t){ S.view='home'; }
   if(!CFG&&S.view!=='connect') S.view='connect';
-  const back=!CFG?null:{connect:'home',import:'home',trial:'home',settings:'trial',setup:'trial',rate:'trial'}[S.view];
-  const ctx={connect:'Settings',home:'Visual ratings',import:'New trial',trial:'Trial',settings:'Trial settings',setup:'New rating date',rate:'Rating'}[S.view];
+  const back=!CFG?null:{connect:'home',import:'home',trial:'home',settings:'trial',setup:'trial',rate:'trial',collect:'trial',cjoin:'trial',count:'trial'}[S.view];
+  const ctx={connect:'Settings',home:'Visual ratings',import:'New trial',trial:'Trial',settings:'Trial settings',setup:'New rating date',rate:'Rating',collect:'Data collection',cjoin:'Data collection',count:'Collecting'}[S.view];
   const saveEl=h('button',{id:'savestate',class:'status',onclick:()=>{ if(S.view!=='connect') go('connect'); }}); paintSave(saveEl);
   top.replaceChildren(
     back?h('button',{class:'ghost small',onclick:()=>go(back),'aria-label':'Back'},'← Back'):null,
@@ -509,7 +536,7 @@ function render(){
   let body;
   try{
     body = S.view==='home'?viewHome(): S.view==='import'?viewImport(bot): S.view==='trial'?viewTrial():
-           S.view==='settings'?viewSettings(): S.view==='setup'?viewSetup(bot): S.view==='rate'?viewRate(bot): S.view==='connect'?viewConnect():viewHome();
+           S.view==='settings'?viewSettings(): S.view==='setup'?viewSetup(bot): S.view==='collect'?viewCollect(bot): S.view==='cjoin'?viewJoin(bot): S.view==='count'?viewCount(bot): S.view==='rate'?viewRate(bot): S.view==='connect'?viewConnect():viewHome();
   }catch(e){ console.error(e); body=[h('div',{class:'err'},'Something went wrong showing this screen: '+e.message),h('button',{onclick:()=>go('home')},'Go to trials')]; }
   view.replaceChildren(...[].concat(body).flat(Infinity).filter(x=>x!=null&&x!==false));
 }
@@ -677,8 +704,8 @@ function viewImport(bot){
     wizBar(bot,()=>step(1),()=>{ if(!String(d.name||'').trim()) return toast('Give the trial a name.'); step(3); });
   }
   if(i===3){
-    out.push(h('h1',null,'What will you rate?'),h('p',{class:'muted'},'You can add more later in trial settings.'),varsFields(d));
-    wizBar(bot,()=>step(2),()=>{ if(!d.vars.length) return toast('Add at least one variable.'); if(!S.busy) saveImport(d,importRows(d)); },S.busy?'Saving…':'Save trial');
+    out.push(h('h1',null,'What will you collect this season?'),h('p',{class:'muted'},'You can change this later in trial settings.'),h('h2',null,'Visual ratings'),varsFields(d),h('h2',null,'Counts and heights'),planFields(d));
+    wizBar(bot,()=>step(2),()=>{ if(!d.vars.length&&!Object.keys(d.plan||{}).length) return toast('Add at least one rating variable, count or height.'); { const pp=planProblems(d.plan||{}); if(pp) return toast(pp); } if(!S.busy) saveImport(d,importRows(d)); },S.busy?'Saving…':'Save trial');
   }
   return out;
 }
@@ -732,7 +759,8 @@ function varsFields(d){
 function trialFields(d){
   return [h('section',{class:'sec'},h('h2',null,'Trial'),basicsFields(d)),
     h('section',{class:'sec'},h('h2',null,'Dates'),datesFields(d)),
-    h('section',{class:'sec'},h('h2',null,'Rating variables'),varsFields(d))];
+    h('section',{class:'sec'},h('h2',null,'Visual ratings'),varsFields(d)),
+    h('section',{class:'sec'},h('h2',null,'Counts and heights'),planFields(d))];
 }
 async function saveImport(d,dataRows){
   const rows=dataRows.map(r=>d.headers.map((_,i)=>r[i]??null));
@@ -741,7 +769,7 @@ async function saveImport(d,dataRows){
   const factors=[d.map.trt,...d.factors].filter((x,i,a)=>x&&a.indexOf(x)===i);
   const doc={name:d.name.trim(),fileName:d.fileName,createdAt:Date.now(),updatedAt:Date.now(),data,map:d.map,factors,
     apps:d.apps.map(a=>({id:a.id,name:a.name.trim()||'Application',date:a.date||'',col:a.col||''})),
-    emergence:d.emergence||'',year:String(d.year||'').trim(),site:String(d.site||'').trim(),codes:d.codes||{plant:[],basis:[]},vars:d.vars.map(({id,code,plant,meas,pos,basis})=>({id,code,plant,meas,pos,basis}))};
+    emergence:d.emergence||'',year:String(d.year||'').trim(),site:String(d.site||'').trim(),codes:d.codes||{plant:[],basis:[]},vars:d.vars.map(({id,code,plant,meas,pos,basis})=>({id,code,plant,meas,pos,basis})),plan:d.plan||{}};
   const tid=newId('t'); putDoc(trialPath(tid),doc); S.draft=null; toast('Trial saved'); go('trial',{tid});
 }
 
@@ -762,15 +790,17 @@ function viewTrial(){
     h('div',{class:'row',style:'gap:6px'},
       t.emergence?h('span',{class:'tag acc'},'Emerged '+niceDate(t.emergence)):h('span',{class:'tag flag'},'Add emergence date'),
       (t.apps||[]).map(a=>h('span',{class:'tag'+(a.date?'':' flag')},`${a.name}: ${a.date?niceDate(a.date):'no date'}`))))];
-  out.push(h('button',{class:'primary block',onclick:()=>startSetup()},'Start a rating date'));
+  S.sessions.filter(s=>isCount(s)&&!s.closed).sort((a,b)=>cmp(b.date,a.date)).forEach(s=>out.push(countCard(t,s,true)));
+  out.push(h('button',{class:'primary block big',onclick:()=>startCollection()},'Start data collection'));
   out.push(h('div',{class:'row'},
     h('button',{class:'grow',onclick:exportTrial,disabled:!S.sessLoaded},'Export to Excel'),
     h('button',{class:'grow',onclick:()=>openSettings()},'Trial settings')));
   const ss=sortedSessions();
-  const sec=h('section',{class:'sec'},h('h2',null,'Rating dates'));
+  const sec=h('section',{class:'sec'},h('h2',null,'Data collection days'));
   if(!S.sessLoaded) sec.append(h('p',{class:'muted'},'Loading…'));
   else if(!ss.length) sec.append(h('div',{class:'panel'},h('p',{class:'muted'},'Nothing rated yet. Start a rating date to choose variables, photos, walking path and treatments.')));
   else ss.slice().reverse().forEach(s=>{
+    if(isCount(s)){ sec.append(countCard(t,s)); return; }
     const R=ratingsOf(s); const done=s.plots.filter(k=>plotDone(s,R[k])).length; const ph=s.plots.reduce((n,k)=>n+((R[k]&&R[k].photos)||[]).length,0);
     const armedKey='del-'+s.id;
     sec.append(h('div',{class:'panel'},
@@ -793,8 +823,8 @@ function deleteSession(s){
 
 /* ---------- settings ---------- */
 function openSettings(){
-  const t=trial(); const used=new Set(); S.sessions.forEach(s=>s.vars.forEach(v=>used.add(v)));
-  S.settings={name:t.name,emergence:t.emergence||'',year:t.year||'',site:t.site||'',codes:JSON.parse(JSON.stringify(t.codes||{plant:[],basis:[]})),apps:JSON.parse(JSON.stringify(t.apps||[])),vars:JSON.parse(JSON.stringify(t.vars||[])),usedVars:used};
+  const t=trial(); const used=new Set(); S.sessions.forEach(s=>(s.vars||[]).forEach(v=>used.add(v)));
+  S.settings={plan:JSON.parse(JSON.stringify(t.plan||{})),name:t.name,emergence:t.emergence||'',year:t.year||'',site:t.site||'',codes:JSON.parse(JSON.stringify(t.codes||{plant:[],basis:[]})),apps:JSON.parse(JSON.stringify(t.apps||[])),vars:JSON.parse(JSON.stringify(t.vars||[])),usedVars:used};
   go('settings');
 }
 function viewSettings(){
@@ -806,8 +836,8 @@ function viewSettings(){
       h('button',{class:'danger'+(armed?' armed':''),onclick:()=>{ if(armed) deleteTrial(); else { S.armed='del-trial'; render(); } }},armed?'Tap again to delete everything':'Delete trial'))];
 }
 async function saveSettings(){
-  const d=S.settings;
-  try{ const tp=trialPath(S.tid); const cur=DOCS.get(tp); Object.assign(cur.data,{name:d.name.trim(),emergence:d.emergence||'',year:String(d.year||'').trim(),site:String(d.site||'').trim(),codes:d.codes,apps:d.apps.map(a=>({id:a.id,name:(a.name||'').trim()||'Application',date:a.date||'',col:a.col||''})),vars:d.vars,updatedAt:Date.now()});
+  const d=S.settings; const pp=planProblems(d.plan||{}); if(pp) return toast(pp);
+  try{ const tp=trialPath(S.tid); const cur=DOCS.get(tp); Object.assign(cur.data,{plan:d.plan||{},name:d.name.trim(),emergence:d.emergence||'',year:String(d.year||'').trim(),site:String(d.site||'').trim(),codes:d.codes,apps:d.apps.map(a=>({id:a.id,name:(a.name||'').trim()||'Application',date:a.date||'',col:a.col||''})),vars:d.vars,updatedAt:Date.now()});
     cur.dirty=true; persistDoc(tp); refreshLists(); scheduleSync(); toast('Saved'); go('trial'); }
   catch(e){ toast('Couldn\u2019t save: '+e.message); }
 }
@@ -844,7 +874,7 @@ function filterDesc(st){
 function seg(id,cur,opts,onpick){ return h('div',{class:'seg',role:'group',id},opts.map(([v,l,sub])=>h('button',{'aria-pressed':String(cur===v),onclick:()=>onpick(v)},l,sub?h('small',null,sub):null))); }
 const SETUP_STEPS=['Photos','Date','Variables','Walking path','Plots','Review'];
 function startSetup(){
-  const t=trial(); const last=sortedSessions().slice(-1)[0];
+  const t=trial(); const last=ratingSessions().slice(-1)[0];
   S.setup={step:0,date:todayISO(),vars:t.vars.map(v=>v.id),photos:null,walk:pref.get('walk','serp'),startRep:pref.get('startRep','first'),startRow:pref.get('startRow','low'),
     blind:false,levels:{},text:'',open:{},last:last||null};
   { const a=refAppFor(t,{date:S.setup.date}); S.setup.refApp=a?a.id:''; S.setup.timing=last&&last.timing==='dae'?'dae':'daa'; if(!a&&t.emergence) S.setup.timing='dae'; }
@@ -1111,6 +1141,400 @@ function removePhoto(key,path){
   queuePatch(sessPath(s.id),{ratings:{[key]:{photos:cur}}}); removePhotoFile(path); render();
 }
 
+/* ---------- data collection days (counts and heights) ---------- */
+const CROPS=[['lentil','Lentil'],['pea','Field pea']];
+const WEEDS=[['kochia','Kochia'],['wildoat','Wild oat'],['foxtail','Green foxtail'],['volunteer','Volunteer crop'],['weeds','Other weeds']];
+const QUADS=[['025m2','0.25 m²'],['05m2','0.5 m²'],['m2','1 m²']];
+const ROWLEN=[['1m','1 m'],['50cm','50 cm']];
+const POSNAME={front:'Front quadrat',back:'Back quadrat',plot:'Quadrat'};
+const TASKS=[['crop','Crop counts'],['weeds','Weed counts'],['heights','Plant heights']];
+const taskName=k=>(TASKS.find(x=>x[0]===k)||[0,k])[1];
+const COLL_STEPS=['Today','Date','Crew','Plots','Review'];
+S.entries={}; const entUnsub={};
+function myId(){ let id=pref.get('pid',null); if(!id){ id='p'+Date.now().toString(36)+uid().slice(0,4); pref.set('pid',id); } return id; }
+const entPath=(sid,pid)=>`trials/${S.tid}/sessions/${sid}/entries/${pid}.json`;
+const isCount=s=>s&&s.type==='counts';
+const ratingSessions=()=>sortedSessions().filter(s=>!isCount(s));
+const weedName=c=>(WEEDS.find(w=>w[0]===c)||[0,c])[1];
+const cropName=c=>(CROPS.find(w=>w[0]===c)||[0,c])[1];
+const lenName=c=>(ROWLEN.find(x=>x[0]===c)||[0,c])[1];
+const quadName=c=>(QUADS.find(x=>x[0]===c)||[0,c])[1];
+function sessTasks(s){ if(s.tasks) return s.tasks; const o=[]; if(s.crop&&s.crop.plant&&s.crop.rows>0) o.push('crop'); if(s.quad&&(s.quad.positions||[]).length) o.push('weeds'); return o; }
+function planOf(t){ return t.plan||{}; }
+function watchEntries(){
+  const want=new Set(S.sessions.filter(isCount).map(s=>s.id));
+  for(const sid of Object.keys(entUnsub)) if(!want.has(sid)){ entUnsub[sid](); delete entUnsub[sid]; delete S.entries[sid]; }
+  for(const sid of want) if(!entUnsub[sid]){
+    S.entries[sid]={};
+    entUnsub[sid]=db.collection(`trials/${S.tid}/sessions/${sid}/entries`).onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]=d.data()); S.entries[sid]=o; softRender(); },()=>{});
+  }
+}
+function stopEntries(){ for(const k of Object.keys(entUnsub)){ entUnsub[k](); delete entUnsub[k]; } S.entries={}; }
+function entriesOf(sid){
+  const E=JSON.parse(JSON.stringify(S.entries[sid]||{})); const p=entPath(sid,myId());
+  const extra={}; if(W.inflight&&W.inflight.path===p) deepMerge(extra,W.inflight.patch); const pp=W.pending.get(p); if(pp) deepMerge(extra,pp);
+  if(Object.keys(extra).length) E[myId()]=deepMerge(E[myId()]||{},extra);
+  return E;
+}
+const areaTask=a=>a==='crop'?'crop':a==='height'?'heights':'weeds';
+function areaList(s,tasks){
+  const T=sessTasks(s).filter(x=>!tasks||tasks.includes(x)); const a=[];
+  if(T.includes('crop')) a.push('crop');
+  if(T.includes('weeds')) (s.quad.positions||[]).forEach(p=>a.push(p));
+  if(T.includes('heights')) a.push('height');
+  return a;
+}
+function areaFields(s,a){ return a==='crop'?Array.from({length:s.crop.rows},(_,i)=>'r'+(i+1)):a==='height'?Array.from({length:s.heights.n},(_,i)=>'h'+(i+1)):(s.weeds||[]); }
+function fieldsFor(s,tasks){ return areaList(s,tasks).flatMap(a=>areaFields(s,a).map(f=>a+'.'+f)); }
+function plotState(s,E,key){
+  const fields={}, who=new Set(), notes=[];
+  for(const [pid,e] of Object.entries(E)){
+    const c=e&&e.counts&&e.counts[key]; if(!c) continue; const t=c.t||0; let any=false;
+    for(const [a,obj] of Object.entries(c)){ if(a==='t'||a==='note'||!obj||typeof obj!=='object') continue;
+      for(const [f,v] of Object.entries(obj)){ if(v==null) continue; any=true; const k=a+'.'+f; if(!fields[k]||fields[k].t<=t) fields[k]={v,t,pid}; } }
+    if(c.note&&c.note.trim()) notes.push(c.note.trim());
+    if(any) who.add(pid);
+  }
+  const req=fieldsFor(s); const n=req.filter(k=>fields[k]).length;
+  return {fields,who:[...who],done:req.length>0&&n===req.length,started:n>0,notes};
+}
+const initials=name=>String(name||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,3).toUpperCase()||'?';
+
+/* season plan (trial settings + import) */
+function planFields(d){
+  const pl=d.plan||(d.plan={});
+  const card=(key,title,sub,body,make)=>h('div',{class:'panel'},
+    h('div',{class:'row'},h('div',{class:'grow sec',style:'gap:0'},h('b',null,title),h('span',{class:'muted',style:'font-size:14px'},pl[key]?sub():'Not collected this season')),
+      h('button',{class:'small'+(pl[key]?' ghost':''),onclick:()=>{ if(pl[key]) delete pl[key]; else pl[key]=make(); render(); }},pl[key]?'Remove':'Add')),
+    pl[key]?body():null);
+  return h('div',{class:'sec',style:'gap:10px'},
+    card('crop','Crop counts',()=>`${cropName(pl.crop.plant)} · ${pl.crop.rows} × ${lenName(pl.crop.len)} rows`,()=>h('div',{class:'sec',style:'gap:8px'},
+        h('div',{class:'chips'},CROPS.map(([c,l])=>h('button',{class:'chip','aria-pressed':String(pl.crop.plant===c),onclick:()=>{pl.crop.plant=c;render();}},l))),
+        h('div',{class:'grid2'},
+          h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Rows per plot'),seg('pl-rows',pl.crop.rows,[[1,'1'],[2,'2'],[3,'3'],[4,'4']],v=>{pl.crop.rows=v;render();})),
+          h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Row length'),seg('pl-len',pl.crop.len,ROWLEN,v=>{pl.crop.len=v;render();})))),
+      ()=>({plant:'lentil',rows:2,len:'1m'})),
+    card('weeds','Weed counts',()=>`${pl.weeds.species.map(weedName).join(', ')||'No species'} · ${pl.weeds.positions.map(p=>p==='plot'?'one':p).join(' and ')} ${quadName(pl.weeds.size)}`,()=>h('div',{class:'sec',style:'gap:8px'},
+        h('span',{class:'flabel'},'Species'),
+        h('div',{class:'chips'},WEEDS.map(([c,l])=>{ const on=pl.weeds.species.includes(c); return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>{ pl.weeds.species=on?pl.weeds.species.filter(x=>x!==c):WEEDS.map(w=>w[0]).filter(x=>x===c||pl.weeds.species.includes(x)); render(); }},l); })),
+        h('span',{class:'flabel'},'Quadrats'),
+        h('div',{class:'chips'},[['front','Front'],['back','Back'],['plot','One per plot']].map(([p,l])=>{ const on=pl.weeds.positions.includes(p); return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>{ pl.weeds.positions=on?pl.weeds.positions.filter(x=>x!==p):['front','back','plot'].filter(x=>x===p||pl.weeds.positions.includes(x)); render(); }},l); })),
+        seg('pl-size',pl.weeds.size,QUADS,v=>{pl.weeds.size=v;render();})),
+      ()=>({species:['kochia'],positions:['front','back'],size:'025m2'})),
+    card('heights','Plant heights',()=>`${cropName(pl.heights.plant)} · ${pl.heights.n} plants per plot · cm`,()=>h('div',{class:'sec',style:'gap:8px'},
+        h('div',{class:'chips'},CROPS.map(([c,l])=>h('button',{class:'chip','aria-pressed':String(pl.heights.plant===c),onclick:()=>{pl.heights.plant=c;render();}},l))),
+        h('span',{class:'flabel'},'Plants measured per plot'),
+        seg('pl-hn',pl.heights.n,[[3,'3'],[5,'5'],[10,'10']],v=>{pl.heights.n=v;render();})),
+      ()=>({plant:'lentil',n:5})));
+}
+function planProblems(pl){
+  if(pl.weeds&&(!pl.weeds.species.length||!pl.weeds.positions.length)) return 'Weed counts need at least one species and one quadrat.';
+  return '';
+}
+
+/* one button: start data collection */
+function startCollection(){
+  const t=trial(); const pl=planOf(t); const last=sortedSessions().filter(isCount).slice(-1)[0];
+  const avail=TASKS.map(x=>x[0]).filter(k=>pl[k]);
+  const st={step:0,kind:null,tasks:last?sessTasks(last).filter(k=>avail.includes(k)):avail.slice(),date:todayISO(),timing:last?last.timing||'dae':'dae',refApp:'',
+    crew:last&&last.handout&&last.handout!=='solo'?'crew':'solo',handout:last&&last.handout&&last.handout!=='solo'?last.handout:'free',
+    walk:pref.get('walk','serp'),startRep:pref.get('startRep','first'),startRow:pref.get('startRow','low'),levels:{},text:'',open:{}};
+  if(st.timing==='daa'||!t.emergence){ const a=refAppFor(t,{date:st.date}); if(a){ st.timing='daa'; st.refApp=a.id; } }
+  S.coll=st; go('collect');
+}
+function plotsPicker(t,P,st,out){
+  const sel=selected(t,P,st); const facs=(t.factors||[]).filter(c=>P.headers.includes(c));
+  const anyF=Object.values(st.levels).some(v=>v.length)||(st.text||'').trim();
+  out.push(h('h1',null,'Which plots?'),
+    h('p',{class:'bigcount',id:'sel-count'},`${sel.length} of ${P.plots.length} plots`),
+    anyF?h('button',{class:'small',style:'align-self:flex-start',onclick:()=>{st.levels={};st.text='';render();}},'Use all plots'):h('p',{class:'muted'},'All plots are selected. Narrow it down below if you need to.'),
+    h('div',{class:'sec',style:'gap:8px'},facs.map(col=>{ const lv=P.levels(col); const cur=st.levels[col]||[]; if(lv.length>60) return null;
+      return h('details',{class:'more',open:!!st.open[col],ontoggle:e=>{st.open[col]=e.target.open;}},
+        h('summary',null,h('span',null,col),h('span',{class:'muted',style:'font-weight:400;font-size:14px;margin-left:auto;padding-left:8px;text-align:right'},cur.length?cur.join(', '):'All')),
+        h('div',{class:'chips',style:'margin-top:10px'},lv.map(v=>{ const on=cur.includes(v); return h('button',{class:'chip','aria-pressed':String(on),onclick:()=>{ st.levels[col]=on?cur.filter(x=>x!==v):[...cur,v]; render(); }},v); }))); })));
+  return sel;
+}
+function taskSummary(pl,k){
+  if(k==='crop') return `${cropName(pl.crop.plant)}, ${pl.crop.rows} × ${lenName(pl.crop.len)} rows`;
+  if(k==='weeds') return `${pl.weeds.species.map(weedName).join(', ')} in ${pl.weeds.positions.map(p=>p==='plot'?'one':p).join(' and ')} ${quadName(pl.weeds.size)} quadrats`;
+  if(k==='heights') return `${cropName(pl.heights.plant)}, ${pl.heights.n} plants, cm`;
+  return '';
+}
+function viewCollect(bot){
+  const t=trial(), st=S.coll; if(!t||!st) return h('p',null,'Loading…');
+  const P=parsed(t); const pl=planOf(t); const sel=selected(t,P,st); const tm=setupTiming(t,st);
+  const i=st.step||0; const step=n=>{ st.step=n; render(); window.scrollTo(0,0); };
+  const out=[wizTop(COLL_STEPS,i)];
+  const checks=[()=>!st.tasks.length?'Pick what you’re collecting today.':'',()=>!st.date?'Enter the date.':!tm.ok?'Choose what the days are counted from.':'',()=>'',()=>!sel.length?'No plots match. Widen the selection.':''];
+  const next=()=>{ const why=i<checks.length?checks[i]():''; if(why) return toast(why); if(i<COLL_STEPS.length-1) step(i+1); else { for(let k=0;k<checks.length;k++){ const w=checks[k](); if(w){ toast(w); return step(k); } } if(!S.busy) createCountSession(); } };
+  wizBar(bot,()=>{ if(i===0) go('trial'); else step(i-1); },next,i===COLL_STEPS.length-1?(S.busy?'Starting…':'Start collection'):'Next');
+  if(i===0){
+    out.push(h('h1',null,'What are you collecting today?'),
+      choice('k-ratings',false,'Visual ratings',t.vars.length?`${t.vars.length} variable${t.vars.length===1?'':'s'} · one rater, on its own day`:'No rating variables set up',()=>startSetup(),!t.vars.length),
+      h('span',{class:'flabel',style:'margin-top:8px'},'Counts and measurements (pick one or more)'),
+      TASKS.map(([k,l])=>{ const on=st.tasks.includes(k);
+        return choice('k-'+k,on,l,pl[k]?taskSummary(pl,k):'Not in the season plan yet',()=>{ st.tasks=on?st.tasks.filter(x=>x!==k):TASKS.map(x=>x[0]).filter(x=>x===k||st.tasks.includes(x)); render(); },!pl[k]); }),
+      h('button',{class:'small ghost',style:'align-self:flex-start;color:var(--accent)',onclick:()=>openSettings()},'Change the season plan'));
+  }
+  if(i===1){
+    const apps=t.apps||[]; const n0=days(t.emergence,st.date);
+    out.push(h('h1',null,'Date'),
+      h('label',{class:'fld',for:'k-date'},'Date',h('input',{type:'date',id:'k-date',value:st.date,onchange:e=>{st.date=e.target.value;render();}})),
+      h('span',{class:'flabel'},'Count days from'),
+      choice('k-dae',st.timing==='dae','Crop emergence',!t.emergence?'No emergence date entered':n0<0?'Before emergence':`${n0} days after emergence`,()=>{st.timing='dae';render();},!t.emergence||n0<0),
+      apps.map(a=>{ const n=days(a.date,st.date); return choice('k-app-'+a.id,st.timing==='daa'&&st.refApp===a.id,a.name,!a.date?'No date entered':n<0?'Applied after this date':`${n} days after application`,()=>{st.timing='daa';st.refApp=a.id;render();},!a.date||n<0); }));
+  }
+  if(i===2){
+    const gl=P.levels(t.map.group||t.map.rep||'');
+    out.push(h('h1',null,'Who’s collecting?'),
+      choice('k-solo',st.crew==='solo','Just me','You collect every plot in walking order',()=>{st.crew='solo';render();}),
+      choice('k-crew',st.crew==='crew','A crew','Others join from the trial page on their own phones',()=>{st.crew='crew';render();}),
+      st.crew==='crew'?h('div',{class:'sec',style:'gap:8px'},h('span',{class:'flabel'},'Handing out plots'),
+        seg('k-hand',st.handout,[['free','Free pick'],['reps','Assigned reps']],v=>{st.handout=v;render();}),
+        h('p',{class:'muted',style:'font-size:14px'},st.handout==='free'?'Next plot sends each person to a plot nobody has started.':'Each person picks their reps when they join.')):null,
+      h('span',{class:'flabel'},'Walking order'),
+      seg('k-walk',st.walk,[['serp','Serpentine'],['same','Same direction']],v=>{st.walk=v;pref.set('walk',v);render();}),
+      gl.length?h('div',{class:'grid2'},
+        h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Start in rep'),seg('k-rep',st.startRep,[['first',`Rep ${gl[0]}`],['last',`Rep ${gl[gl.length-1]}`]],v=>{st.startRep=v;render();})),
+        h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Start at'),seg('k-row',st.startRow,[['low','First plot'],['high','Last plot']],v=>{st.startRow=v;render();}))):null,
+      h('p',{class:'pathline'},pathText(t,P,st)+' …'));
+  }
+  if(i===3) plotsPicker(t,P,st,out);
+  if(i===4){
+    const row=(label,val,to)=>h('button',{class:'sumrow',onclick:()=>step(to)},h('span',null,label),h('b',null,val),h('i',{'aria-hidden':'true'},'Change'));
+    out.push(h('h1',null,'Ready to start'),
+      h('div',{class:'panel',style:'gap:0;padding-block:4px'},
+        row('Collecting',st.tasks.map(k=>`${taskName(k)}: ${taskSummary(pl,k)}`).join('; '),0),
+        row('Date',`${niceDate(st.date)} · ${tm.label}`,1),
+        row('Crew',st.crew==='solo'?'Just me':`A crew · ${st.handout==='free'?'free pick':'assigned reps'}`,2),
+        row('Plots',`${sel.length} of ${P.plots.length}`+(filterDesc(st)!=='All plots'?` · ${filterDesc(st)}`:''),3)),
+      h('p',{class:'muted'},st.crew==='crew'?'Next you’ll enter your name and tasks. Others then tap Join on the trial page.':'Next you’ll enter your name, then start.'));
+  }
+  return out;
+}
+async function createCountSession(){
+  const t=trial(), st=S.coll, P=parsed(t), pl=planOf(t); const sel=selected(t,P,st); const T=st.tasks;
+  const doc={type:'counts',tasks:T.slice(),date:st.date,timing:st.timing,refApp:st.timing==='dae'?'':st.refApp,
+    crop:T.includes('crop')?{...pl.crop}:{plant:'',rows:0,len:'1m'},
+    weeds:T.includes('weeds')?pl.weeds.species.slice():[],quad:T.includes('weeds')?{size:pl.weeds.size,positions:pl.weeds.positions.slice()}:{size:'',positions:[]},
+    heights:T.includes('heights')?{...pl.heights}:null,
+    handout:st.crew==='solo'?'solo':st.handout,walk:st.walk,startRep:st.startRep,startRow:st.startRow,levels:JSON.parse(JSON.stringify(st.levels)),text:st.text||'',filter:filterDesc(st),
+    plots:sel.map(p=>p.key),lead:myId(),closed:false,createdAt:Date.now()};
+  S.busy=true; render();
+  try{ const ref=db.collection(`trials/${S.tid}/sessions`).doc(); await ref.set(doc); S.busy=false; S.cplot=null; S.join=null; go('cjoin',{sid:ref.id}); }
+  catch(e){ S.busy=false; render(); toast(e.code==='invalid_argument'?'Couldn’t start: this account may not have edit access.':'Couldn’t start: '+e.message); }
+}
+
+/* join: name, tasks, reps */
+function viewJoin(bot){
+  const t=trial(), s=session(); if(!t||!s) return h('p',{class:'muted'},'Opening…');
+  const P=parsed(t); const E=entriesOf(s.id); const mine=E[myId()]; const T=sessTasks(s);
+  const J=S.join&&S.join.sid===s.id?S.join:(S.join={sid:s.id,name:(mine&&mine.name)||pref.get('recorder',''),tasks:(mine&&mine.tasks)||T.slice(),reps:(mine&&mine.reps)||[]});
+  const repCol=t.map.rep||t.map.group; const reps=repCol?[...new Set(s.plots.map(k=>P.byKey[k]&&String(P.byKey[k].v[repCol]??'')))].filter(Boolean).sort(cmp):[];
+  const others=Object.entries(E).filter(([pid])=>pid!==myId());
+  const taken={}; for(const [,e] of others) (e.reps||[]).forEach(r=>(taken[r]=taken[r]||[]).push(e.name));
+  const start=async()=>{
+    const name=J.name.trim(); if(!name) return toast('Enter your name or initials.');
+    if(!J.tasks.length) return toast('Pick at least one task.');
+    if(s.handout==='reps'&&reps.length&&!J.reps.length) return toast('Pick the reps you’re doing.');
+    pref.set('recorder',name); S.busy=true; render();
+    try{
+      const p=entPath(s.id,myId());
+      if(DOCS.has(p)) queuePatch(p,{name,tasks:J.tasks,reps:J.reps});
+      else putDoc(p,{name,tasks:J.tasks,reps:J.reps,joinedAt:Date.now(),counts:{}});
+      S.busy=false; S.cplot=null; go('count');
+    }catch(e){ S.busy=false; render(); toast('Couldn’t join: '+(e.code==='invalid_argument'?'this account may not have edit access.':e.message)); }
+  };
+  const rejoin=others.filter(([,e])=>e.name);
+  bot.replaceChildren(h('div',{class:'bottom'},h('div',{class:'top-in'},h('button',{class:'primary',onclick:start},S.busy?'Joining…':(mine?'Continue':'Start')))));
+  return [h('h1',null,mine?'Your details':(s.lead===myId()?'You’re collecting too':'Join this collection')),
+    h('p',{class:'muted'},`${niceDate(s.date)} · ${timingWords(t,s)} · ${s.plots.length} plots`),
+    h('label',{class:'fld',for:'j-name'},'Your name or initials',h('input',{type:'text',id:'j-name',value:J.name,autocomplete:'name',oninput:e=>{J.name=e.target.value;}})),
+    T.length>1?h('div',{class:'sec',style:'gap:8px'},h('span',{class:'flabel'},'What you’re doing'),
+      T.map(k=>{ const on=J.tasks.includes(k); const by=others.filter(([,e])=>(e.tasks||[]).includes(k)).map(([,e])=>e.name);
+        return choice('j-task-'+k,on,taskName(k),by.length?`Also: ${by.join(', ')}`:null,()=>{ J.tasks=on?J.tasks.filter(x=>x!==k):T.filter(x=>x===k||J.tasks.includes(x)); render(); }); })):null,
+    s.handout==='reps'&&reps.length?h('div',{class:'sec',style:'gap:8px'},h('span',{class:'flabel'},'Your reps'),
+      reps.map(r=>{ const on=J.reps.includes(r); return choice('j-rep-'+r,on,`Rep ${r}`,taken[r]?`Also: ${taken[r].join(', ')}`:null,()=>{ J.reps=on?J.reps.filter(x=>x!==r):[...J.reps,r].sort(cmp); render(); }); })):null,
+    s.handout==='free'?h('p',{class:'muted'},'Free pick: the app sends you to the next plot nobody has started.'):null,
+    !mine&&rejoin.length?h('details',{class:'more'},h('summary',null,'Rejoining from another phone?'),
+      h('div',{class:'sec',style:'margin-top:10px;gap:8px'},h('p',{class:'muted',style:'font-size:14px'},'Pick your name to carry on with your earlier entries on this phone.'),
+        rejoin.map(([pid,e])=>h('button',{class:'small',style:'align-self:flex-start',onclick:()=>{ pref.set('pid',pid); pref.set('recorder',e.name); S.join=null; S.cplot=null; toast(`Carrying on as ${e.name}`); go('count'); }},`I\u2019m ${e.name}`)))):null];
+}
+
+function crewExtras(s){ return null; }
+
+/* collecting */
+function myTasks(s,E){ const m=E[myId()]; return (m&&m.tasks&&m.tasks.length)?m.tasks:sessTasks(s); }
+function myPlots(t,P,s,E){
+  if(s.handout!=='reps') return s.plots;
+  const mine=E[myId()]; const reps=(mine&&mine.reps)||[]; const repCol=t.map.rep||t.map.group;
+  if(!reps.length||!repCol) return s.plots;
+  return s.plots.filter(k=>P.byKey[k]&&reps.includes(String(P.byKey[k].v[repCol]??'')));
+}
+function nextPlotFor(t,P,s,E,fromKey){
+  const list=myPlots(t,P,s,E); const start=fromKey?list.indexOf(fromKey)+1:0;
+  const order=[...list.slice(start),...list.slice(0,start)]; const mf=fieldsFor(s,myTasks(s,E)); const me=myId();
+  const open=k=>{ const x=plotState(s,E,k); return {todo:mf.some(f=>!x.fields[f]),other:mf.some(f=>x.fields[f]&&x.fields[f].pid!==me)}; };
+  return order.find(k=>{ const o=open(k); return o.todo&&!o.other; })||order.find(k=>open(k).todo)||null;
+}
+function counter(id,label,val,onset){
+  return h('div',{class:'counter'},
+    h('span',{class:'clab'},label),
+    h('button',{class:'cbtn','aria-label':`One fewer, ${label}`,onclick:()=>onset(Math.max(0,(val||0)-1))},'−'),
+    h('input',{type:'number',inputmode:'numeric',id,class:'cval',min:0,step:1,value:val??'',placeholder:'–','aria-label':label,
+      onchange:e=>{ const raw=e.target.value.trim(); if(raw==='') return onset(null); const x=Number(raw); if(!Number.isInteger(x)||x<0){ toast('Enter a whole number.'); e.target.value=val??''; return; } onset(x); }}),
+    h('button',{class:'cbtn plus','aria-label':`One more, ${label}`,onclick:()=>onset(val==null?1:val+1)},'+'));
+}
+function heightRow(id,label,val,onset){
+  return h('label',{class:'hrow',for:id},h('span',{class:'clab'},label),
+    h('input',{type:'number',inputmode:'decimal',id,class:'cval',min:0,step:'any',value:val??'',placeholder:'–',enterkeyhint:'next',
+      onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); const all=[...document.querySelectorAll('.hrow input')]; const n=all[all.indexOf(e.target)+1]; if(n) n.focus(); else e.target.blur(); } },
+      onchange:e=>{ const raw=e.target.value.trim(); if(raw==='') return onset(null); const x=Number(raw); if(isNaN(x)||x<0||x>400){ toast('Enter a height in cm.'); e.target.value=val??''; return; } onset(Math.round(x*10)/10); }}),
+    h('span',{class:'muted'},'cm'));
+}
+function areaTitle(s,a){ return a==='crop'?'Crop rows':a==='height'?'Heights':POSNAME[a]; }
+function viewCount(bot){
+  const t=trial(), s=session();
+  if(!t||!s) return h('p',{class:'muted'},S.sessLoaded?'This collection no longer exists.':'Opening…');
+  const P=parsed(t); const E=entriesOf(s.id); const me=myId();
+  if(!E[me]){ S.view='cjoin'; return viewJoin(bot); }
+  const total=s.plots.length; const states=Object.fromEntries(s.plots.map(k=>[k,plotState(s,E,k)]));
+  const doneN=s.plots.filter(k=>states[k].done).length;
+  const nameOf=pid=>(E[pid]&&E[pid].name)||'Someone';
+  const areas=areaList(s,myTasks(s,E));
+  if(!S.cplot||!s.plots.includes(S.cplot)){ S.cplot=nextPlotFor(t,P,s,E,null)||s.plots[0]; S.cstepFor=null; }
+  const key=S.cplot, pl=P.byKey[key]||{key,v:{}}, ps=states[key];
+  const path=entPath(s.id,me);
+  if(S.cstepFor!==key){ S.cstepFor=key; const k=areas.findIndex(a=>areaFields(s,a).some(f=>!ps.fields[a+'.'+f])); S.cstep=k<0?0:k; S.warned=null; }
+  const area=areas[S.cstep]||areas[0];
+  const val=f=>{ const x=ps.fields[area+'.'+f]; return x?x.v:null; };
+  const setF=(f,v)=>{ queuePatch(path,{counts:{[key]:{[area]:{[f]:v},t:Date.now()}}}); render(); };
+  const goPlot=k=>{ S.cplot=k; S.cstepFor=null; S.jump=false; S.crew=false; S.more=false; render(); window.scrollTo(0,0); };
+  const out=[];
+  if(S.jump){
+    out.push(h('div',{class:'row'},h('h1',{class:'grow'},'Plots'),h('button',{class:'small',onclick:()=>{S.jump=false;render();}},'Close')),
+      h('div',{class:'legend'},h('span',null,h('i',{style:'background:var(--accent-soft);border-color:var(--accent)'}),'Done'),h('span',null,h('i',{style:'background:var(--flag-soft);border-color:var(--flag)'}),'Started (initials)'),h('span',null,h('i',null),'Open')),
+      h('div',{class:'jumpgrid'},s.plots.map(k=>{ const x=states[k]; const ini=x.who.filter(p=>p!==me).map(p=>initials(nameOf(p))).join(' ');
+        return h('button',{class:(x.done?'done':x.started?'part':'')+(k===key?' cur':''),style:'flex-direction:column;gap:0;line-height:1.1',onclick:()=>goPlot(k)},k,ini?h('small',{style:'font-size:10px;font-family:var(--f-ui)'},ini):null); })));
+    bot.replaceChildren(); return out;
+  }
+  if(S.crew){
+    const rows=Object.entries(E).map(([pid,e])=>{ const n=s.plots.filter(k=>states[k].who.includes(pid)).length; return {pid,name:e.name||'?',reps:e.reps||[],tasks:e.tasks||[],n}; }).sort((a,b)=>b.n-a.n);
+    const armed=S.armed==='finish';
+    out.push(h('div',{class:'row'},h('h1',{class:'grow'},'Crew'),h('button',{class:'small',onclick:()=>{S.crew=false;render();}},'Close')),
+      h('p',{class:'bigcount'},`${doneN} of ${total} plots done`),
+      h('div',{class:'panel',style:'gap:0;padding-block:4px'},rows.map(r=>h('div',{class:'kv'},
+        h('span',null,h('b',{style:'color:var(--ink)'},r.name+(r.pid===me?' (you)':'')),h('br'),r.tasks.map(taskName).join(', ')+(s.handout==='reps'&&r.reps.length?` · Rep ${r.reps.join(', ')}`:'')),
+        h('b',null,`${r.n} plot${r.n===1?'':'s'}`)))),
+      s.handout!=='solo'?h('div',{class:'sec',style:'gap:6px'},h('span',{class:'flabel'},'Handing out plots'),
+        seg('crew-mode',s.handout,[['free','Free pick'],['reps','Assigned reps']],v=>{ queuePatch(sessPath(s.id),{handout:v}); if(v==='reps') go('cjoin'); else render(); })):null,
+      crewExtras(s),
+      h('button',{class:'small',style:'align-self:flex-start',onclick:()=>{S.crew=false;go('cjoin');}},'Change my name, tasks or reps'),
+      h('button',{class:'danger'+(armed?' armed':''),onclick:()=>{ if(!armed){ S.armed='finish'; render(); return; } S.armed=null; s.closed=true; queuePatch(sessPath(s.id),{closed:true,closedAt:Date.now()}); toast('Collection finished'); go('trial'); }},armed?'Tap again to finish for everyone':'Finish collection'));
+    bot.replaceChildren(); return out;
+  }
+  if(s.closed) out.push(h('div',{class:'note'},'This collection is finished. You can still correct entries.'));
+  out.push(h('div',{class:'progress'},h('i',{style:`width:${Math.round(doneN/total*100)}%`})));
+  const repCol=t.map.rep||t.map.group; const rv=repCol?pl.v[repCol]:null;
+  out.push(h('div',{class:'plothead'},
+    h('div',{class:'plotno'},h('small',null,`Plot · ${doneN} of ${total} done`),key),
+    h('div',{class:'muted',style:'text-align:right;font-size:14px;line-height:1.5'},rv!=null?`Rep ${rv}`:'',h('br'),timingWords(t,s).replace(/ \(.*\)$/,''))));
+  const mf=fieldsFor(s,myTasks(s,E));
+  const others=[...new Set(mf.map(f=>ps.fields[f]).filter(x=>x&&x.pid!==me).map(x=>x.pid))];
+  if(others.length) out.push(h('div',{class:'note'},`${others.map(nameOf).join(', ')} already entered some of these here. Your entries are kept too.`));
+  if(areas.length>1) out.push(h('div',{class:'steps'},areas.map((a,k)=>{ const fs=areaFields(s,a); const n=fs.filter(f=>ps.fields[a+'.'+f]).length;
+    return h('button',{class:'stp'+(k===S.cstep?' cur':'')+(n===fs.length?' done':''),onclick:()=>{S.cstep=k;S.warned=null;render();}},h('span',null,areaTitle(s,a)),h('b',null,n===fs.length?'✓':n?`${n}/${fs.length}`:'—')); })));
+  const fs=areaFields(s,area); const vs=fs.map(val); const all=vs.every(v=>v!=null); const avg=all?Math.round(vs.reduce((a,b)=>a+b,0)/vs.length*100)/100:null;
+  if(area==='crop'){
+    out.push(h('div',{class:'sec',style:'gap:12px'},
+      h('h1',{class:'q'},`${cropName(s.crop.plant)} plants per ${lenName(s.crop.len)} row`),
+      fs.map((f,k)=>counter('cnt-'+f,`Row ${k+1}`,val(f),v=>setF(f,v))),
+      h('p',{class:'avgline'},all?`Average ${avg}`:'Average shows once every row is counted')));
+  } else if(area==='height'){
+    out.push(h('div',{class:'sec',style:'gap:12px'},
+      h('h1',{class:'q'},`${cropName(s.heights.plant)} height`),
+      h('div',{class:'sec',style:'gap:0'},fs.map((f,k)=>heightRow('ht-'+f,`Plant ${k+1}`,val(f),v=>setF(f,v)))),
+      h('p',{class:'avgline'},all?`Average ${avg} cm`:'Average shows once every plant is measured')));
+  } else {
+    out.push(h('div',{class:'sec',style:'gap:12px'},
+      h('div',{class:'row',style:'align-items:center'},h('h1',{class:'q grow'},`${POSNAME[area]} (${quadName(s.quad.size)})`),
+        h('button',{class:'small',onclick:()=>{ const o={}; fs.forEach(f=>o[f]=0); queuePatch(path,{counts:{[key]:{[area]:o,t:Date.now()}}}); render(); }},'No weeds')),
+      fs.map(f=>counter('cnt-'+area+'-'+f,weedName(f),val(f),v=>setF(f,v)))));
+  }
+  if(S.more){
+    const myNote=(((E[me].counts||{})[key])||{}).note||'';
+    out.push(h('div',{class:'panel'},
+      h('div',{class:'row'},h('b',{class:'grow'},'Note for plot '+key),h('button',{class:'small ghost',onclick:()=>{S.more=false;render();}},'Close')),
+      h('textarea',{id:'c-note','aria-label':'Note',placeholder:'Flooded corner, quadrat moved',value:myNote,
+        onblur:e=>{ if(myNote!==e.target.value) queuePatch(path,{counts:{[key]:{note:e.target.value,t:Date.now()}}}); }})));
+  }
+  const mine=myPlots(t,P,s,E);
+  const advance=()=>{
+    const blank=fs.filter(f=>!ps.fields[area+'.'+f]);
+    if(blank.length&&S.warned!==key+':'+area){ S.warned=key+':'+area; return toast(`${areaTitle(s,area)} isn’t finished. Tap Next again to leave it blank.`); }
+    S.warned=null;
+    if(S.cstep<areas.length-1){ S.cstep++; render(); window.scrollTo(0,0); return; }
+    const nk=s.handout==='free'?nextPlotFor(t,P,s,E,key):(mine[mine.indexOf(key)+1]||nextPlotFor(t,P,s,E,key));
+    if(!nk||nk===key){ toast('Nothing left for you here. Check Plots or Crew.'); render(); return; }
+    goPlot(nk);
+  };
+  const back=()=>{ if(S.cstep>0){ S.cstep--; S.warned=null; render(); return; } const i=mine.indexOf(key); if(i>0) goPlot(mine[i-1]); };
+  bot.replaceChildren(h('div',{class:'bottom'},h('div',{class:'top-in'},
+    h('button',{onclick:back,'aria-label':'Back',style:'flex:0.7'},'←'),
+    h('button',{onclick:()=>{S.jump=true;render();window.scrollTo(0,0);}},'Plots'),
+    h('button',{onclick:()=>{S.crew=true;render();window.scrollTo(0,0);}},s.handout==='solo'?'Info':'Crew'),
+    h('button',{'aria-pressed':String(!!S.more),onclick:()=>{S.more=!S.more;render();}},'Note'),
+    h('button',{class:'primary',style:'flex:1.4',onclick:advance},S.cstep<areas.length-1?'Next':'Next plot'))));
+  return out;
+}
+
+/* trial page */
+function countCard(t,s,banner){
+  const E=entriesOf(s.id); const done=s.plots.filter(k=>plotState(s,E,k).done).length; const people=Object.values(E).map(e=>e.name).filter(Boolean);
+  const armedKey='del-'+s.id; const joined=!!E[myId()];
+  const open=()=>{ S.cplot=null; S.join=null; go(joined?'count':'cjoin',{sid:s.id}); };
+  if(banner) return h('div',{class:'banner'},
+    h('div',{class:'grow sec',style:'gap:2px'},h('b',null,`Collection in progress · ${niceDate(s.date)}`),
+      h('span',{style:'font-size:14px'},`${sessTasks(s).map(taskName).join(', ')} · ${done} of ${s.plots.length} plots${people.length?` · ${people.join(', ')}`:''}`)),
+    h('button',{class:'primary',onclick:open},joined?'Continue':'Join'));
+  return h('div',{class:'panel'},
+    h('div',{class:'row'},h('b',{class:'grow'},`${niceDate(s.date)} · ${sessTasks(s).map(taskName).join(', ')}`),h('span',{class:'mono muted'},`${done} / ${s.plots.length}`)),
+    h('div',{class:'progress'},h('i',{style:`width:${s.plots.length?Math.round(done/s.plots.length*100):0}%`})),
+    h('p',{class:'muted',style:'font-size:14px'},`${timingWords(t,s)} · ${s.closed?'Finished':'In progress'} · ${people.length} ${people.length===1?'person':'people'}${people.length?': '+people.join(', '):''}`),
+    h('div',{class:'row'},
+      s.closed?h('button',{class:'grow',onclick:()=>{ s.closed=false; queuePatch(sessPath(s.id),{closed:false}); render(); }},'Reopen'):h('button',{class:'primary grow',onclick:open},joined?'Continue':'Join'),
+      h('button',{class:'small danger'+(S.armed===armedKey?' armed':''),onclick:()=>{ if(S.armed===armedKey) deleteCountSession(s); else { S.armed=armedKey; render(); } }},S.armed===armedKey?'Tap again to delete':'Delete')));
+}
+async function deleteCountSession(s){
+  S.armed=null;
+  try{ for(const pid of Object.keys(S.entries[s.id]||{})) await db.doc(entPath(s.id,pid)).delete(); await db.doc(sessPath(s.id)).delete(); toast('Collection deleted'); }
+  catch(e){ toast('Couldn’t delete: '+e.message); }
+  render();
+}
+
+/* export */
+function countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals){
+  const tm=timingOf(t,s); const E=entriesOf(s.id); const inS=new Set(s.plots); const T=sessTasks(s);
+  const st=Object.fromEntries(s.plots.map(k=>[k,plotState(s,E,k)]));
+  const nameOf=pid=>(E[pid]&&E[pid].name)||'?';
+  const mean=(k,a)=>{ const x=st[k]; const vs=areaFields(s,a).map(f=>x.fields[a+'.'+f]); if(vs.some(v=>!v)) return 'NA'; return Math.round(vs.reduce((m,v)=>m+v.v,0)/vs.length*1000)/1000; };
+  head.push(uniq('date_'+tm)); getters.push(()=>s.date);
+  if(T.includes('crop')){ head.push(uniq(`${s.crop.plant}_density_count_${s.crop.len}_${tm}`)); getters.push(p=>inS.has(p.key)?mean(p.key,'crop'):'NA'); }
+  if(T.includes('weeds')) (s.quad.positions||[]).forEach(pos=>(s.weeds||[]).forEach(sp=>{
+    head.push(uniq(`${sp}_density_count_${pos==='plot'?'':pos+'_'}${s.quad.size}_${tm}`));
+    getters.push(p=>{ if(!inS.has(p.key)) return 'NA'; const f=st[p.key].fields[pos+'.'+sp]; return f?f.v:'NA'; });
+  }));
+  if(T.includes('heights')){ head.push(uniq(`${s.heights.plant}_height_cm_plant_${tm}`)); getters.push(p=>inS.has(p.key)?mean(p.key,'height'):'NA'); }
+  head.push(uniq('recorder_'+tm)); getters.push(p=>{ if(!inS.has(p.key)) return 'NA'; const w=st[p.key].who; return w.length?w.map(nameOf).join('/'):'NA'; });
+  const R={}; s.plots.forEach(k=>{ if(st[k].notes.length) R[k]={note:st[k].notes.join(' | ')}; }); notes.push({tm,R});
+  for(const [pid,e] of Object.entries(E)) for(const [k,c] of Object.entries(e.counts||{})){
+    const p=P.byKey[k]; if(!p||!inS.has(k)) continue;
+    for(const [a,obj] of Object.entries(c)){ if(a==='t'||a==='note'||!obj||typeof obj!=='object') continue;
+      for(const [f,v] of Object.entries(obj)){ if(v==null) continue;
+        const isH=a==='height', isC=a==='crop';
+        raw.push([...idVals(p),s.date,tm,isC?'crop_row'+f.slice(1):isH?'plant'+f.slice(1):a,isC?s.crop.plant:isH?s.heights.plant:f,isH?'height':'density',v,isH?'cm':'count',isC?s.crop.len:isH?'plant':s.quad.size,nameOf(pid)]); } } }
+}
+
 /* ---------- export ---------- */
 const safeName=s=>String(s).replace(/[\\/:*?"<>|]+/g,'').replace(/\s+/g,' ').trim()||'trial';
 function saveFile(filename,blob){
@@ -1129,8 +1553,11 @@ function exportTrial(){
   if(!lower.includes('year')){ head.push('year'); getters.push(()=>/^\d+$/.test(yr)?Number(yr):yr); used.add('year'); }
   if(!lower.includes('site')){ head.push('site'); getters.push(()=>t.site||'NA'); used.add('site'); }
   P.headers.forEach(hd=>{ head.push(hd); getters.push(p=>p.v[hd]??null); });
-  const notes=[];
+  const notes=[], raw=[];
+  const idHead=['year','site',...P.headers.filter(x=>!['year','site'].includes(x.toLowerCase()))];
+  const idVals=p=>[/^\d+$/.test(yr)?Number(yr):yr,t.site||'NA',...P.headers.filter(x=>!['year','site'].includes(x.toLowerCase())).map(hd=>p.v[hd]??null)];
   ss.forEach(s=>{
+    if(isCount(s)) return countExport(t,P,s,head,getters,uniq,notes,raw,idHead,idVals);
     const tm=timingOf(t,s), R=ratingsOf(s), inS=new Set(s.plots);
     head.push(uniq('date_'+tm)); getters.push(()=>s.date);
     s.vars.forEach(vid=>{ const v=t.vars.find(x=>x.id===vid); head.push(uniq(vcode(v)+'_'+tm));
@@ -1143,6 +1570,15 @@ function exportTrial(){
   const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols']=head.map((_,i)=>({wch:Math.min(40,Math.max(6,...aoa.slice(0,200).map(r=>String(r[i]??'').length))+1)}));
   XLSX.utils.book_append_sheet(wb,ws,'data');
+  const addSheet=(aoa2,name)=>{ const w2=XLSX.utils.aoa_to_sheet(aoa2); w2['!cols']=aoa2[0].map((_,i)=>({wch:Math.min(40,Math.max(6,...aoa2.slice(0,200).map(r=>String(r[i]??'').length))+1)})); XLSX.utils.book_append_sheet(wb,w2,name); };
+  if(ss.some(isCount)) addSheet([[...idHead,'date','timing','sample_area','plant','measure','value','unit','basis','recorder'],...raw],'raw_data');
+  const appName=s=>s.timing==='dae'?'emergence':((t.apps||[]).find(a=>a.id===(refAppFor(t,s)||{}).id)||{name:'NA'}).name;
+  addSheet([['date','type','timing','counted_from','people','plots_done','plots_selected','plot_handout','measured','plots_filter'],
+    ...ss.map(s=>{ if(isCount(s)){ const E=entriesOf(s.id); const d=s.plots.filter(k=>plotState(s,E,k).done).length;
+        const T=sessTasks(s); const meas=[T.includes('crop')?`${s.crop.plant} ${s.crop.rows} x ${s.crop.len} rows`:null,T.includes('weeds')?`${(s.weeds||[]).join(', ')} in ${(s.quad.positions||[]).join('/')} ${s.quad.size}`:null,T.includes('heights')?`${s.heights.plant} heights, ${s.heights.n} plants`:null].filter(Boolean).join('; ');
+        return [s.date,T.map(taskName).join(' + ').toLowerCase(),timingOf(t,s),appName(s),Object.values(E).map(e=>e.name).filter(Boolean).join('; ')||'NA',d,s.plots.length,s.handout==='reps'?'assigned reps':s.handout==='solo'?'one person':'free pick',meas,s.filter||'All plots']; }
+      const R=ratingsOf(s); const d=s.plots.filter(k=>plotDone(s,R[k])).length;
+      return [s.date,'ratings',timingOf(t,s),appName(s),'NA',d,s.plots.length,s.walk==='serp'?'serpentine':'same direction',s.vars.map(id=>vcode(t.vars.find(v=>v.id===id))).join('; '),s.filter||'All plots']; })],'events');
   const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
   saveFile(`${safeName(t.name)}_ratings_${todayISO()}.xlsx`,new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
 }
@@ -1158,6 +1594,114 @@ async function downloadPhotos(s){
   saveFile(`${safeName(t.name)} photos ${s.date}.zip`,blob);
 }
 
+/* ---------- GitHub version: data collection on GitHub storage ---------- */
+function watchEntries(){}
+function stopEntries(){}
+function entriesOf(sid){ return JSON.parse(JSON.stringify(S.entries[sid]||{})); }
+function createCountSession(){
+  const t=trial(), st=S.coll, P=parsed(t), pl=planOf(t); const sel=selected(t,P,st); const T=st.tasks;
+  const doc={type:'counts',tasks:T.slice(),date:st.date,timing:st.timing,refApp:st.timing==='dae'?'':st.refApp,
+    crop:T.includes('crop')?{...pl.crop}:{plant:'',rows:0,len:'1m'},
+    weeds:T.includes('weeds')?pl.weeds.species.slice():[],quad:T.includes('weeds')?{size:pl.weeds.size,positions:pl.weeds.positions.slice()}:{size:'',positions:[]},
+    heights:T.includes('heights')?{...pl.heights}:null,
+    handout:st.crew==='solo'?'solo':st.handout,walk:st.walk,startRep:st.startRep,startRow:st.startRow,levels:JSON.parse(JSON.stringify(st.levels)),text:st.text||'',filter:filterDesc(st),
+    plots:sel.map(p=>p.key),lead:myId(),closed:false,createdAt:Date.now()};
+  const sid=newId('c'); putDoc(sessPath(sid),doc); S.cplot=null; S.join=null; go('cjoin',{sid});
+}
+function deleteCountSession(s){
+  S.armed=null;
+  for(const pid of Object.keys(S.entries[s.id]||{})) removeDoc(entPath(s.id,pid));
+  removeDoc(sessPath(s.id)); toast('Collection deleted'); render();
+}
+
+/* ---------- join codes (QR) ---------- */
+const libLoads={};
+function loadScript(src){ return libLoads[src]||(libLoads[src]=new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>{ delete libLoads[src]; rej(new Error('load')); }; document.head.append(s); })); }
+const b64u=str=>btoa(unescape(encodeURIComponent(str))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u=str=>decodeURIComponent(escape(atob(str.replace(/-/g,'+').replace(/_/g,'/'))));
+function joinURL(extra){ return location.origin+location.pathname+'#join='+b64u(JSON.stringify(Object.assign({o:CFG.owner,r:CFG.repo,k:CFG.token,b:CFG.branch},extra||{}))); }
+function decodeJoin(text){ const m=String(text||'').match(/#join=([A-Za-z0-9_-]+)/); if(!m) return null; try{ const p=JSON.parse(unb64u(m[1])); return p&&p.o&&p.r&&p.k?p:null; }catch(e){ return null; } }
+function joinQR(extra,note){
+  const box=h('div',{class:'qrbox'},h('p',{class:'muted'},'Making the code…'));
+  loadScript('qrcode.js').then(()=>{
+    const q=qrcode(0,'L'); q.addData(joinURL(extra)); q.make();
+    box.replaceChildren(h('img',{src:q.createDataURL(8,4),alt:'Join code',class:'qrimg'}),
+      h('p',{class:'muted',style:'font-size:14px'},note||'Others point their phone camera at this code and tap the link, or use Scan join code in Plot Rater.'),
+      h('p',{style:'font-size:14px;color:var(--danger)'},'The code includes your access key. Only show it to your crew.'));
+  }).catch(()=>box.replaceChildren(h('div',{class:'err'},'The code maker didn’t load. Check your connection and try again.')));
+  return box;
+}
+function crewExtras(s){
+  return h('div',{class:'sec',style:'gap:8px'},
+    S.qrOpen?joinQR({t:S.tid,s:s.id},'Others point their phone camera at this code and tap the link. It connects their phone and opens this collection.'):null,
+    h('button',{class:S.qrOpen?'small':'small primary',style:'align-self:flex-start',onclick:()=>{S.qrOpen=!S.qrOpen;render();}},S.qrOpen?'Hide join code':'Show join code'));
+}
+async function applyJoin(p){
+  if(CFG&&(CFG.owner!==p.o||CFG.repo!==p.r)){
+    if(pendingCount()){ toast('This phone has changes for another repository that haven’t uploaded yet. Upload them first in Settings.'); return false; }
+    DOCS.clear(); DELS.clear(); PH.clear(); REMOTE=new Map(); await IDB.clear().catch(()=>{});
+  }
+  CFG={owner:p.o,repo:p.r,token:p.k,branch:p.b||'main'}; await IDB.set('cfg',CFG).catch(()=>{});
+  try{ if(navigator.storage&&navigator.storage.persist) await navigator.storage.persist(); }catch(e){}
+  toast('Connected'); S.view='home'; render();
+  await pull(); scheduleSync(300); refreshLists();
+  if(p.t&&p.s&&DOCS.has(`trials/${p.t}/sessions/${p.s}.json`)){ S.cplot=null; S.join=null; go('cjoin',{tid:p.t,sid:p.s}); }
+  else if(p.t&&DOCS.has(trialPath(p.t))) go('trial',{tid:p.t});
+  else go('home');
+  return true;
+}
+async function handleJoinHash(){
+  if(!/^#join=/.test(location.hash)) return false;
+  const p=decodeJoin(location.hash); history.replaceState(null,'',location.pathname+location.search);
+  if(!p){ toast('That join code couldn’t be read. Ask for a new one.'); return false; }
+  return applyJoin(p);
+}
+let scanStream=null, scanTimer=0;
+function stopScan(){ clearTimeout(scanTimer); if(scanStream){ scanStream.getTracks().forEach(x=>x.stop()); scanStream=null; } S.scan=false; }
+async function startScan(){
+  S.scan=true; S.scanErr=''; render();
+  try{
+    await loadScript('jsqr.js');
+    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    const v=document.getElementById('scan-video'); if(!v||!S.scan){ stopScan(); render(); return; }
+    v.muted=true; v.setAttribute('playsinline',''); v.srcObject=scanStream; await v.play();
+    const c=document.createElement('canvas'), x=c.getContext('2d',{willReadFrequently:true});
+    const tick=()=>{
+      if(!S.scan) return;
+      if(v.readyState>=2&&v.videoWidth){ const w=Math.min(800,v.videoWidth), hh=Math.round(v.videoHeight*w/v.videoWidth); c.width=w; c.height=hh; x.drawImage(v,0,0,w,hh);
+        const code=jsQR(x.getImageData(0,0,w,hh).data,w,hh,{inversionAttempts:'dontInvert'});
+        if(code&&code.data){ const p=decodeJoin(code.data); if(p){ stopScan(); applyJoin(p); return; } } }
+      scanTimer=setTimeout(tick,200);
+    };
+    tick();
+  }catch(e){ stopScan(); S.scanErr=e&&e.name==='NotAllowedError'?'Camera access was blocked. Allow the camera for this site in your browser settings, or point your phone’s camera app at the code instead.':'The camera couldn’t start. Point your phone’s camera app at the code instead.'; render(); }
+}
+
+/* ---------- send exports to OneDrive (share sheet) ---------- */
+function downloadBlob(filename,blob){
+  const url=URL.createObjectURL(blob); const a=document.createElement('a');
+  a.href=url; a.download=filename; document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+function canShareFile(file){ try{ return matchMedia('(pointer:coarse)').matches&&!!navigator.canShare&&navigator.canShare({files:[file]}); }catch(e){ return false; } }
+function shareFile(file){ return navigator.share({files:[file],title:file.name}); }
+function readyBar(file){
+  const old=document.getElementById('readybar'); if(old) old.remove();
+  const bar=h('div',{id:'readybar',class:'readybar'},
+    h('b',{style:'flex:1 1 100%'},file.name),
+    h('button',{class:'primary',onclick:()=>{ shareFile(file).then(()=>bar.remove()).catch(e=>{ if(!(e&&e.name==='AbortError')){ downloadBlob(file.name,file); bar.remove(); } }); }},'Send to…'),
+    h('button',{onclick:()=>{ downloadBlob(file.name,file); bar.remove(); }},'Download'),
+    h('button',{class:'ghost',onclick:()=>bar.remove()},'Close'));
+  document.body.append(bar);
+}
+function saveFile(filename,blob){
+  const file=new File([blob],filename,{type:blob.type||(/\.zip$/i.test(filename)?'application/zip':'application/octet-stream')});
+  if(!canShareFile(file)){ downloadBlob(filename,file); return; }
+  const active=navigator.userActivation?navigator.userActivation.isActive:true;
+  if(!active){ readyBar(file); return; }
+  shareFile(file).catch(e=>{ if(e&&e.name==='AbortError') return; readyBar(file); });
+}
+
 /* ---------- connect / settings ---------- */
 function viewConnect(){
   const c=S.conn||(S.conn={owner:CFG?CFG.owner:'',repo:CFG?CFG.repo:'plot-rater-data',token:''});
@@ -1169,14 +1713,26 @@ function viewConnect(){
       h('div',{id:'sync-detail',class:'sec',style:'gap:4px'},syncDetail()),
       h('button',{class:'primary',onclick:async()=>{ await pull(); await sync(); toast(pendingCount()?'Some changes are still waiting to upload.':'Everything is saved to GitHub.'); }},'Upload and refresh now')));
     out.push(h('div',{class:'panel'},
+      h('b',null,'Add another phone'),
+      h('p',{class:'muted',style:'font-size:14px'},'Show this code to connect a crew member\u2019s phone or your computer to the same data.'),
+      S.qrOpen?joinQR({},null):null,
+      h('button',{class:'small',style:'align-self:flex-start',onclick:()=>{S.qrOpen=!S.qrOpen;render();}},S.qrOpen?'Hide join code':'Show join code')));
+    out.push(h('div',{class:'panel'},
       h('b',null,'Disconnect this device'),
       h('p',{class:'muted',style:'font-size:14px'},'Removes the access key and the copy of your trials stored on this phone. Your data stays safe on GitHub.'+(n?` ${n} change${n===1?' hasn’t':'s haven’t'} uploaded yet and would be lost.`:'')),
       h('button',{class:'danger'+(armed?' armed':''),onclick:async()=>{ if(!armed){ S.armed='disconnect'; render(); return; }
         CFG=null; DOCS.clear(); DELS.clear(); PH.clear(); REMOTE=new Map(); await IDB.clear().catch(()=>{}); S.conn=null; S.tid=null; refreshLists(); go('connect'); toast('Disconnected'); }},armed?'Tap again to disconnect':'Disconnect')));
     out.push(h('h2',null,'Use a different access key or repository'));
   } else {
-    out.push(h('p',{class:'muted'},'Your ratings and photos are saved on this phone and uploaded to your private GitHub repository. Enter the details from the setup guide. You only do this once per device.'));
+    out.push(h('p',{class:'muted'},'Joining someone\u2019s crew? Scan the join code on their phone. Setting up your own data? Enter the details from the setup guide below.'));
   }
+  if(S.scan) out.push(h('div',{class:'sec',style:'gap:10px'},
+    h('video',{id:'scan-video',class:'scanvid',autoplay:true,muted:true,playsinline:true}),
+    h('p',{class:'muted',style:'font-size:14px'},'Point the camera at the join code.'),
+    h('button',{onclick:()=>{stopScan();render();}},'Cancel')));
+  else out.push(h('button',{class:CFG?'small':'primary big',style:CFG?'align-self:flex-start':'',onclick:startScan},'Scan join code'),
+    S.scanErr?h('div',{class:'err'},S.scanErr):null);
+  if(!CFG) out.push(h('h2',null,'Or connect with your own details'));
   out.push(h('div',{class:'panel'},
     h('label',{class:'fld',for:'c-owner'},'GitHub username',h('input',{type:'text',id:'c-owner',autocapitalize:'none',autocorrect:'off',spellcheck:'false',value:c.owner,oninput:e=>c.owner=e.target.value.trim()})),
     h('label',{class:'fld',for:'c-repo'},'Data repository name',h('input',{type:'text',id:'c-repo',autocapitalize:'none',autocorrect:'off',spellcheck:'false',value:c.repo,oninput:e=>c.repo=e.target.value.trim()})),
@@ -1215,13 +1771,16 @@ async function connect(){
     for(const [k,v] of await IDB.entries('photo:')) if(!v.uploaded) PH.set(k.slice(6),true);
   }catch(e){}
   refreshLists(); S.view=CFG?'home':'connect'; render();
+  if(/^#join=/.test(location.hash)){ await handleJoinHash(); return; }
   if(CFG){ await pull(); scheduleSync(500); }
 })();
+window.addEventListener('hashchange',()=>{ if(/^#join=/.test(location.hash)) handleJoinHash(); });
+{ const go0=go; go=function(view,opts){ if(view!=='connect'&&S.scan) stopScan(); if(view!=='count'&&view!=='connect') S.qrOpen=false; return go0(view,opts); }; }
 window.addEventListener('online',()=>{ pull(); scheduleSync(300); });
 window.addEventListener('offline',()=>{ SY.state='offline'; updateSyncUI(); });
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ pull(); if(pendingCount()) scheduleSync(300); } else { persistNow(); if(pendingCount()){ clearTimeout(SY.timer); sync(); } } });
 window.addEventListener('pagehide',persistNow);
-setInterval(()=>{ if(document.visibilityState==='visible'&&S.view!=='rate'&&!pendingCount()) pull(); },60000);
+setInterval(()=>{ if(document.visibilityState==='visible'&&!S.scan&&(S.view!=='rate'||!pendingCount())) pull(); },30000);
 </script>
 </body>
 </html>
